@@ -8,4 +8,4 @@ Use the role's `developer_instructions` when delegating a matching task during a
 | `theta_implementer` | Build a scoped benchmark or evolution change | Changed paths, verification commands and results |
 | `theta_reviewer` | Review a patch or benchmark report | Findings with evidence, reproducible checks and gaps |
 
-To register the roles by name in Codex, place the TOML files under the project’s `.codex/agents/` directory in a workspace that allows writing to that path.
+Codex loads the roles by name from `.codex/agents/`, which symlinks these TOML files. Claude Code loads the same roles from `.claude/agents/theta-*.md`; keep their instructions in step with the TOML files.
