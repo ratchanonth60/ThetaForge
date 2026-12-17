@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThetaForge</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #111820; color: #e2eaf0; }
+  body { margin: 0; }
+  main { max-width: 64rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+  h1 { margin: 0 0 1.5rem; font-size: 2.25rem; }
+  h2 { margin: 0 0 1rem; font-size: 1.2rem; }
+  section { margin-bottom: 1rem; padding: 1.25rem; background: #19232d; border: 1px solid #344451; border-radius: .75rem; }
+  label { display: block; }
+  input[type='range'] { width: 100%; display: block; accent-color: #78e3d7; }
+  input[type='file'] { max-width: 100%; margin-top: .5rem; }
+  .controls { display: grid; gap: 1rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+  canvas { width: 100%; height: 14rem; display: block; margin-top: 1rem; }
+  .legend { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .5rem; }
+  .a { color: #79c7f1; } .b { color: #eac274; } .child { color: #78e3d7; }
+  p { color: #bbc9d4; margin-bottom: 0; }
+  .table { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin-top: .75rem; font-variant-numeric: tabular-nums; }
+  th, td { border-top: 1px solid #344451; padding: .65rem .5rem; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+</style>
+<main>
+  <h1>ThetaForge</h1>
+  <section aria-labelledby="results-title">
+    <h2 id="results-title">ผลการทดลอง</h2>
+    <label for="report">เปิดไฟล์ report.json</label>
+    <input id="report" type="file" accept=".json,application/json">
+    <p id="report-status" role="status"></p>
+    <div class="table">
+      <table id="results" hidden>
+        <thead><tr><th>วิธี</th><th>Test accuracy</th><th>Test loss</th><th>เวลา (วินาที)</th><th>AdamW steps</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+  <section aria-labelledby="simulator-title">
+    <h2 id="simulator-title">จำลอง latent crossover</h2>
+    <div class="controls">
+      <label for="alpha">สัดส่วน Parent A <output id="alpha-value" for="alpha">50%</output>
+        <input id="alpha" type="range" min="0" max="100" value="50">
+      </label>
+      <label for="mutation">Mutation rate <output id="mutation-value" for="mutation">15%</output>
+        <input id="mutation" type="range" min="0" max="100" value="15">
+      </label>
+    </div>
+    <canvas id="plot" role="img" aria-label="กราฟ latent จำลองของ Parent A, Parent B และลูก"></canvas>
+    <div class="legend"><span class="a">Parent A</span><span class="b">Parent B</span><span class="child">ลูกหลัง mutation</span></div>
+    <p>ใช้ค่า latent จำลองเพื่อแสดงผลของ slider ส่วน accuracy มาจากไฟล์ผลการทดลองที่เปิดด้านบน</p>
+  </section>
+</main>
+<script>
+  const alpha = document.querySelector('#alpha');
+  const mutation = document.querySelector('#mutation');
+  const canvas = document.querySelector('#plot');
+  const context = canvas.getContext('2d');
+  const coordinates = Array.from({length: 64}, (_, index) => index);
+  const parentA = coordinates.map(index => 0.47 + 0.23 * Math.sin(index * 0.36));
+  const parentB = coordinates.map(index => 0.54 + 0.19 * Math.cos(index * 0.32));
+  function sample(index) {
+    const value = Math.sin((index + 1) * 78.23) * 43758.54;
+    return value - Math.floor(value);
+  }
+  const gaussian = coordinates.map(index => {
+    const radius = Math.sqrt(-2 * Math.log(Math.max(sample(index + 64), 1e-8)));
+    return radius * Math.cos(2 * Math.PI * sample(index + 128));
+  });
+
+  function draw() {
+    const fraction = alpha.valueAsNumber / 100;
+    const rate = mutation.valueAsNumber / 100;
+    document.querySelector('#alpha-value').value = `${alpha.value}%`;
+    document.querySelector('#mutation-value').value = `${mutation.value}%`;
+    const child = parentA.map((value, index) => {
+      const mixed = fraction * value + (1 - fraction) * parentB[index];
+      return sample(index) < rate ? mixed + 0.1 * gaussian[index] : mixed;
+    });
+    const {width, height} = canvas.getBoundingClientRect();
+    const density = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * density);
+    canvas.height = Math.round(height * density);
+    context.scale(density, density);
+    context.lineWidth = 2;
+    for (const [values, color] of [[parentA, '#79c7f1'], [parentB, '#eac274'], [child, '#78e3d7']]) {
+      context.beginPath();
+      context.strokeStyle = color;
+      values.forEach((value, index) => {
+        const x = 2 + index * (width - 4) / (values.length - 1);
+        const y = height * (1 - (value + 0.15) / 1.3);
+        if (index === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      });
+      context.stroke();
+    }
+  }
+  alpha.addEventListener('input', draw);
+  mutation.addEventListener('input', draw);
+  window.addEventListener('resize', draw);
+  draw();
+
+  const results = document.querySelector('#results');
+  const rows = results.querySelector('tbody');
+  const status = document.querySelector('#report-status');
+  const number = (value, fractionDigits) => Number.isFinite(value) ? value.toFixed(fractionDigits) : '–';
+  document.querySelector('#report').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    rows.replaceChildren();
+    results.hidden = true;
+    try {
+      const report = JSON.parse(await file.text());
+      const parent = report.parents?.[report.best_reconstructed_parent_index];
+      if (!parent?.reconstructed_test) throw new Error('Missing reconstruction metrics');
+      const arms = [
+        ['Reconstruction', {test: parent.reconstructed_test}], ['Latent evolution', report.latent],
+        ['Weight evolution', report.weights], ['Hybrid', report.hybrid], ['Weight AdamW', report.adamw],
+      ];
+      for (const [name, arm] of arms) {
+        if (!arm?.test) continue;
+        const row = rows.insertRow();
+        const accuracy = Number.isFinite(arm.test.accuracy) ? `${number(100 * arm.test.accuracy, 2)}%` : '–';
+        for (const value of [name, accuracy, number(arm.test.loss, 4), number(arm.search_wall_seconds, 2), number(arm.optimizer_steps, 0)]) {
+          row.insertCell().textContent = value;
+        }
+      }
+      status.textContent = [file.name, report.config?.benchmark, report.config?.seed].filter(value => value != null).join(' · ');
+      results.hidden = false;
+    } catch {
+      status.textContent = 'ไฟล์นี้อ่านเป็นรายงาน ThetaForge ไม่ได้';
+    }
+  });
+</script>
+</html>

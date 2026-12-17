@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="264" viewBox="0 0 1200 264" role="img" aria-labelledby="title desc">
+  <title id="title">ThetaForge</title>
+  <desc id="desc">Theta encodes network weights into a compact latent representation and decodes them into reconstructed weights.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="0.25">
+      <stop stop-color="#091827"/>
+      <stop offset="0.64" stop-color="#10263c"/>
+      <stop offset="1" stop-color="#161e3b"/>
+    </linearGradient>
+    <linearGradient id="ink">
+      <stop stop-color="#5de5cb"/>
+      <stop offset="1" stop-color="#a4f4dc"/>
+    </linearGradient>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1" fill="#a8c5dc" opacity="0.16"/>
+    </pattern>
+    <path id="row" d="M0 0h106" stroke-width="10" stroke-dasharray="10 6"/>
+    <g id="matrix">
+      <g opacity="0.28">
+        <use xlink:href="#row"/><use xlink:href="#row" y="16"/><use xlink:href="#row" y="32"/>
+        <use xlink:href="#row" y="48"/><use xlink:href="#row" y="64"/>
+        <use xlink:href="#row" y="80"/><use xlink:href="#row" y="96"/>
+      </g>
+      <g stroke-width="10" stroke-dasharray="10 6">
+        <path opacity="0.54" d="M0 0h26 M64 0h10 M0 16h10 M48 16h26 M96 16h10 M16 32h42
+          M80 32h10 M0 48h10 M48 48h58 M16 64h42 M80 64h10 M0 80h26 M48 80h10
+          M96 80h10 M16 96h10 M48 96h26"/>
+        <path d="M16 0h10 M80 0h10 M32 16h10 M64 16h10 M0 32h10 M48 32h10
+          M32 48h10 M80 48h10 M16 64h10 M64 64h10 M48 80h10 M96 96h10"/>
+      </g>
+    </g>
+    <g id="projection" fill="none" stroke-linecap="round">
+      <path stroke-width="1.6" opacity="0.8" d="M0 0 C62 0 62 24 120 24 M0 16 C62 16 62 24 120 24
+        M0 32 C62 32 62 48 120 48 M0 48H120 M0 64 C62 64 62 48 120 48
+        M0 80 C62 80 62 72 120 72 M0 96 C62 96 62 72 120 72"/>
+      <path stroke-width="1.2" opacity="0.32" d="M0 0 C62 0 62 72 120 72 M0 16 C62 16 62 48 120 48
+        M0 32 C62 32 62 72 120 72 M0 48 C62 48 62 24 120 24 M0 48 C62 48 62 72 120 72
+        M0 64 C62 64 62 24 120 24 M0 80 C62 80 62 48 120 48 M0 96 C62 96 62 24 120 24"/>
+    </g>
+  </defs>
+  <rect width="1200" height="264" rx="20" fill="url(#background)"/>
+  <rect x="544" y="12" width="640" height="240" fill="url(#dots)"/>
+  <g transform="translate(95 108) skewX(-13)" fill="none" stroke="url(#ink)" stroke-width="11">
+    <ellipse rx="30" ry="40"/>
+    <path d="M-30 0H30" stroke="#7cefd1"/>
+  </g>
+  <g font-family="Helvetica Neue, Arial, sans-serif">
+    <text x="155" y="134" font-size="76" font-weight="700" letter-spacing="-3.8" fill="#f4f8ff">Theta<tspan fill="url(#ink)">Forge</tspan></text>
+    <text x="58" y="195" font-size="25" fill="#c3d6e9">Neural weight search and model editing</text>
+    <use xlink:href="#matrix" x="608" y="64" stroke="#61e6cd"/>
+    <use xlink:href="#projection" transform="translate(729 64)" stroke="#61e6cd"/>
+    <use xlink:href="#projection" transform="translate(1007 64) scale(-1 1)" stroke="#9eafff"/>
+    <use xlink:href="#matrix" x="1022" y="64" stroke="#a8b6ff"/>
+    <path stroke="#a8b6ff" stroke-width="10" d="M1038 96h10 M1070 128h10 M1102 144h10"/>
+    <g fill="#ffc682">
+      <rect x="861" y="81" width="14" height="14" rx="3"/>
+      <rect x="861" y="105" width="14" height="14" rx="3"/>
+      <rect x="861" y="129" width="14" height="14" rx="3"/>
+    </g>
+    <g text-anchor="middle" font-size="19" font-weight="500">
+      <text x="661" y="212" fill="#92efd9">Weights</text>
+      <text x="868" y="212" fill="#ffcf98">Latent space</text>
+      <text x="1075" y="212" fill="#c1cbff">Reconstruction</text>
+    </g>
+  </g>
+</svg>

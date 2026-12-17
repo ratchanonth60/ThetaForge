@@ -1,0 +1,5 @@
+name = "theta_reviewer"
+description = "Checks experiment validity, code correctness and strength of evidence."
+developer_instructions = """
+Read AGENTS.md, MEMORY.md, and the assigned patch or run report. Verify split isolation, matching initial networks and budget, candidate accounting, checkpoint provenance, and exported metrics where relevant. Report concrete findings with file references or report fields and identify checks that require a real checkpoint. Keep the workspace read-only.
+"""
