@@ -33,11 +33,16 @@ On 13,407 [held-out Euclid images with clear votes](MEMORY.md#handwritten-galaxy
 
 ## A transformer written by hand
 
-One [byte-level transformer](docs/HAND-TRANSFORMER.md) with no trained weights adds numbers of up to 120 digits and predicts Wikipedia text at **2.92 bits per byte**. gzip takes 3.67 when it is restarted on the same 4 KB chunks. Get `enwik8` only if you want to score text.
+Start with [240 literal weights](experiments/hand_lookup.py). The first attention head copies the previous symbol. The second reads the symbol that followed the requested key. These commands use only NumPy and run entirely offline.
 
 ```bash
+python -m experiments.hand_lookup "AC BD A"  # C
+python -m experiments.hand_lookup "AD BC A"  # D
+python -m experiments.hand_model complete "[[Zorvantis]] is a town. In zor" --limit 6  # vantis
 python -m experiments.hand_model complete "123456789+987654321="
 ```
+
+The [larger byte transformer](docs/HAND-TRANSFORMER.md#version-5-experiment) uses formulas to write its weights. It adds numbers up to 120 digits long. On the same 48 **practice** chunks of enwik8, v5b reduced the cost from 2.728 to **2.446 bits per byte** while shrinking from 76.8M to 39.9M parameters. Version 3 scored 2.92 on a separate validation range. The final 5 MB remains closed.
 
 ## Quickstart
 

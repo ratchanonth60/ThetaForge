@@ -315,14 +315,51 @@ runs/galaxy-env/bin/python -m experiments.sdss_rules bright-holdout --output-dir
 
 The user said the work had drifted from Loch Ericht: range rules with Python measurements are not a model built by hand. Now building a byte transformer whose weights do the computation. [Protocol and log](docs/HAND-TRANSFORMER.md) · [engine](experiments/hand_transformer.py) · [weights](experiments/hand_model.py) · [practice report](runs/hand/practice-v1.json).
 
-- **v3 met all three declared criteria on validation, scored once.** 2.92 bits/byte on 128 chunks of enwik8 90–95 MB, against 3.47 PPMd, 3.67 gzip and 3.72 xz restarted per chunk. Whole-file compressors still win (PPMd 1.90). [Report](runs/hand/validation.json) · [lock](runs/hand/validation.lock).
+- **v3 validation, scored once.** 2.92 bits/byte on 128 chunks of enwik8 90–95 MB, against 3.47 PPMd, 3.67 zlib and 3.72 LZMA-Alone restarted per chunk. The runner called the last two gzip and xz. That container comparison remains unverified on validation. Whole-file compressors still win (PPMd 1.90). [Report](runs/hand/validation.json) · [lock](runs/hand/validation.lock).
 - Addition 103/103 up to 120 digits in the same weights. 62.5M parameters, 1.09M non-zero. No training, corpus counts, search or checkpoint. Problem seeds 1 and 2.
 - Practice history: v1 3.53, v2 cautious copying 3.51, v3 786 typed words 3.03 (same 16 chunks).
-- enwik8 in `data/enwik8/` (SHA-1 57b8363b…). **The last 5 MB is closed.** Validation is now known. Next lever: more typed words and spelling rules.
-- The SDSS bright-only round is still uncommitted.
+- v4 after validation, practice only: compressed older-byte registers (width 1,614), 4,332 typed words plus 2,585 rule-made plurals, 76.8M parameters. Practice 2.728 vs v3 2.965 on 48 chunks, better on 48/48. About 23M parameters left, roughly 7,000 more neurons. Word pairs are not done. The 2.92 validation score is v3 at `080dc4e`; its lock does not match v4.
+- enwik8 in `data/enwik8/` (SHA-1 57b8363b…). **The last 5 MB is closed.** Validation is now known.
+- Git history already contains the SDSS bright-only round at `746d52b` and the original hand-written transformer at `080dc4e`.
 
 ```bash
 runs/galaxy-env/bin/python -m experiments.hand_model complete "58+67="
 OPENBLAS_NUM_THREADS=2 runs/galaxy-env/bin/python -m experiments.hand_model score practice --chunks 48 --workers 6
 OPENBLAS_NUM_THREADS=2 runs/galaxy-env/bin/python -m experiments.hand_model score validation --chunks 128 --workers 6 --output runs/hand/validation.json  # done, refuses to repeat
 ```
+
+### Literal weights and compact word memory, 2026-12-23
+
+[Construction and practice log](docs/HAND-TRANSFORMER.md#version-5-experiment) · [240 literal weights](experiments/hand_lookup.py) · [v4 replay](runs/hand/v4/replay.json) · [v5b](runs/hand/v5b/practice.json) · [word memory disconnected](runs/hand/v5b/without-word-memory.json) · [names and sums](runs/hand/v5b/check.json) · [matrix intervention](runs/hand/v5b/head.json) · [exported arrays](runs/hand/v5b/arrays.json).
+
+The user wants the weights themselves to do the work. The small transformer explicitly lists every number and solves all 48 valid two-pair queries. The separate v5b byte model uses formulas, including squared-distance attention, masked prefixes, shape matching and 205 manually specified pairs. The original engine at `080dc4e` is byte-identical. Both use CPU NumPy only. No optimizer, training steps, weights fitted from corpus counts, automated parameter search or pretrained checkpoint. Inference is deterministic. No checkpoint revision applies.
+
+The previously uncommitted [v4 source](runs/hand/v4/experiments/) reproduced its original report byte for byte. Same 48 practice chunks of enwik8, 196,560 bytes total, BOS and 4,095 data bytes per chunk, one causal pass per model per chunk, no state across chunks. V5b took 2.446202 bits/byte against 2.728134 with v4, 47/48 wins, paired mean reduction 0.281932 (SE 0.010113). Parameters fell from 76,787,097 to 39,876,830 including zeros, 422,144 nonzero. Removing the new word head and its gates gave 2.477001 and lost 48/48. Restarted PPMd, gzip, bzip2 and xz measured 3.476, 3.703, 3.742 and 3.793. Ideal model code lengths exclude the model itself. Development used practice results, including the name failures. No new validation or final 5 MB access, and no claim of beating Loch Ericht.
+
+Name seed 20261223 gave 100/100 exact suffixes and 100/100 substitutions with the same prefix, 0/100 without a prior mention. The [first v5 attempt](runs/hand/v5/check.json) got 99/100 before the suffix gate required a stem. [Word memory off](runs/hand/v5b/without-word-memory-check.json) gave 0/100 on both versions of the prompt. [Additional synthetic probe](runs/hand/v5b/stress.json), seed 20261225, gave 150/150 across three capitalisation patterns with an internal distractor and 42/150 when both names began with the same letters. Addition seed 20261224 gave 103/103 with operands up to 120 digits. Long free completions still loop. A separate environment with Python 3.14.10 and NumPy 2.5.5, without torch or transformers, verified all 21 hand tests. All 118 project tests passed in `.venv`. This work did not change the CNN or evolution benchmarks.
+
+The [paired audit](runs/hand/v5b/paired.json) found exactly equal losses on all chunks [without the solver](runs/hand/v5b/without-solver.json). A [new synthetic check](runs/hand/v5b/fresh-names.json), seed 20261226, got 998/1,000 after array export. [Independent replay](runs/hand/v5b/replay.json) reproduced 200 greedy completions, all 48 scores to within 3.64 × 10⁻¹² bits per chunk, and 48 gzip and xz round trips each. A clean directory with only the engine, array loader and byte matrices reproduced both name examples and the long example sum. [Final source hashes](runs/hand/v5b/source.sha256) include the later literal demo and its tests. The byte model source matches the pre-demo lock.
+
+Use fresh report paths to repeat. The first score command uses the v4 snapshot. The remaining scores use v5b.
+
+```bash
+source runs/galaxy-env/bin/activate
+OPENBLAS_NUM_THREADS=2 PYTHONPATH=runs/hand/v4 python -P -m experiments.hand_model score practice --chunks 48 --workers 5 --output runs/hand/v4/replay.json
+OPENBLAS_NUM_THREADS=1 python -m experiments.hand_model score practice --chunks 48 --workers 4 --output runs/hand/v5b/practice.json
+export OPENBLAS_NUM_THREADS=2
+python -m experiments.hand_model score practice --chunks 48 --workers 5 --without-word-memory --output runs/hand/v5b/without-word-memory.json
+python -m experiments.hand_model score practice --chunks 48 --workers 5 --without-solver --output runs/hand/v5b/without-solver.json
+PYTHONPATH=. python runs/hand/probe.py runs/hand/v5b/check.json --arithmetic
+PYTHONPATH=. python runs/hand/probe.py runs/hand/v5b/without-word-memory-check.json --off
+PYTHONPATH=. python runs/hand/stress.py runs/hand/v5b/stress.json
+PYTHONPATH=. python runs/hand/stress.py runs/hand/v5b/stress-off.json --off
+PYTHONPATH=. python runs/hand/inspect_head.py
+PYTHONPATH=. python runs/hand/arrays.py
+OPENBLAS_NUM_THREADS=1 PYTHONPATH=. python runs/hand/fresh_names.py
+OPENBLAS_NUM_THREADS=1 PYTHONPATH=. python runs/hand/replay.py
+python -S runs/hand/paired.py
+python -m unittest discover -s tests -p 'test_hand_transformer.py'
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python -m unittest discover -s tests
+```
+
+[Standalone ZIP](runs/thetaforge-hand.zip) · [Thai quickstart](runs/hand/README_TH.md) · [packager](runs/hand/package.py). SHA-256 `b339b211103a0627b5e7e4e0c5bec2146b96e3a065062f6e85277e9ec02c995a`. Built with `runs/galaxy-env/bin/python runs/hand/package.py` using a fresh archive path. All 40 entries matched after extraction. The 21 hand tests, command examples, array reconstruction, head intervention and paired report replay passed in a temporary directory. The bundle excludes enwik8.
