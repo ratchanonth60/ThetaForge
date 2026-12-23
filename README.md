@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> &nbsp;·&nbsp;
+  <a href="docs/GALAXY-CIRCUIT.md">Add a galaxy class</a> &nbsp;·&nbsp;
   <a href="#results">Results</a> &nbsp;·&nbsp;
   <a href="#paired-cifar-10-benchmark">Benchmark</a> &nbsp;·&nbsp;
   <a href="#edit-a-saved-cnn">Model&nbsp;editing</a> &nbsp;·&nbsp;
@@ -13,6 +14,22 @@
 **ThetaForge** is a PyTorch framework for comparing two ways to improve a trained network. You can search directly over its weights or encode them with [Theta-200M](https://huggingface.co/weightspacelabs/theta-200M) and search in latent space.
 
 **Weight AdamW led the timed CIFAR-10 benchmark at 57.72% accuracy.** In a separate experiment, we froze those five classifiers and fitted 330 coefficients to spatial features. Mean accuracy on CIFAR-10.2 rose from **43.96% to 47.13%**.
+
+## Add a class without training
+
+The [standalone galaxy classifier](docs/GALAXY-CIRCUIT.md) turns handwritten rules into fixed weights. From the repository root, use a separate environment with NumPy and Pillow. This path runs without PyTorch, an optimizer, a pretrained checkpoint or a dataset.
+
+```bash
+python3 -m venv runs/galaxy-env
+source runs/galaxy-env/bin/activate
+python -m pip install numpy Pillow
+python -m experiments.galaxy_circuit cutout.jpg \
+  --patch examples/galaxy/barred-spiral.json --patch examples/galaxy/star.json
+```
+
+Use a centred galaxy image in place of `cutout.jpg`. The command prints the original class, the refined class and the measurements used in the decision. [Write a JSON rule](docs/GALAXY-CIRCUIT.md#add-your-own-class) to add another class. Omit a patch to undo it. The [circuit compiler](docs/CIRCUIT-COMPILER.md) supports rules on new measurements, including an experimental ring detector that [found 304 of 574 labelled SDSS rings on a holdout](docs/CIRCUIT-COMPILER.md#ring-shoulder-rule), with 22 false matches among 1,760 non-rings.
+
+On 13,407 [held-out Euclid images with clear votes](MEMORY.md#handwritten-galaxy-classes-2026-12-23), the two rules raised nine-class accuracy from **51.92% to 53.26%**. They fixed 232 predictions and broke 53. They missed most positive examples, detecting 90 of 783 barred spirals and 142 of 427 stars.
 
 ## Quickstart
 

@@ -202,3 +202,84 @@ This Linux machine has an RTX PRO 500 Blackwell laptop GPU with 6 GB, which limi
 Selection finished 2026-12-17 at 19:59 (`runs/frozen-gap/chain.sh`), and test has not been opened. Galaxy10 split: 13,555 support, 2,399 validation, 1,774 test; 8 training images that exactly matched test images were dropped. Mean validation accuracy, LoRA versus best frozen arm: Galaxy10 k=16 56.1% versus LDA 54.4%, and with all images 78.1% versus probe 73.4%. CIFAR-10 k=16 95.3% versus probe 93.4%. Each run took about 280 GPU seconds. All 49 tests passed. `runs/frozen-gap/lock.sha256` covers 56 files: protocol, code, data manifests, features, selections and 48 adapters.
 
 **Frozen-gap result, 2026-12-18 (test opened once, decision rule applied): stop.** Galaxy10 test, k=16: LoRA 55.06% versus LDA 55.03%, gap +0.03 [−0.94, +0.97]. The other Galaxy10 gaps were +3.39 at k=5, +3.33 at k=64 and +2.82 with all images. CIFAR-10 gaps ran from +0.92 to +2.35. With all images LoRA reached only 76.4% on Galaxy10, so the encoder is the bottleneck, not the adaptation method. The k=16 dip may be learning-rate selection noise (exploratory). Full table in [docs/FROZEN-GAP.md](docs/FROZEN-GAP.md#results). Proof level: real run on GPU, pre-test lock verified, 49 tests passed. Galaxy10 test images are now known, so any follow-up needs new test data.
+
+## Domain-encoder follow-up: blocked on clean data, 2026-12-18
+
+The follow-up asks whether a frozen astronomy encoder lifts the ceiling Galaxy10 showed. No encoder–dataset pair passed both requirements: accepting RGB cutouts and never having seen the labels.
+
+- **Zoobot** (`mwalmsley/zoobot-encoder-convnext_nano` @494bae25, Apache-2.0): the [docs](https://zoobot.readthedocs.io/en/latest/pretrained_models.html) say the encoders were trained on GZ Evo, including "GZ Cosmic Dawn (HSC, in prep.)". It is contaminated on Galaxy Zoo label sets. It also has no `q_proj`, so `add_lora` does not apply to it.
+- **AstroPT, AION-1 and AstroCLIP** expect multi-band survey data, not RGB JPEGs.
+- **Galaxy Zoo Euclid Q1** (Zenodo 15027787) publishes Zoobot predictions, not volunteer votes. This corrects an earlier note that called it the lead candidate.
+- **Galaxy Zoo Cosmic Dawn** (Zenodo 17200992, CC-BY-4.0) has volunteer votes for 45,226 subjects and RGB images of HSC H20 data (2.7 GB PNG and 2.4 GB JPG). At a 0.6 threshold with 10 or more first-question votes: merger 1,863, round 5,161, in-between 5,904, cigar 1,059, edge-on 373, spiral 637. Gating each sub-question by its own vote count is still open. Vote and metadata parquets are in `data/gzcd/`.
+- Any new study needs a new decision rule: the best frozen head on the domain encoder minus the best frozen head on SigLIP. Awaiting the user's choice among the options reported 2026-12-18.
+- **Resolved 2026-12-18.** Clean test set: `mwalmsley/gz_euclid` @c686441f (volunteer votes on Euclid JPEGs, downstream-only per the GZ Evo paper, CC BY-NC-SA 4.0). Files are in `data/gz_euclid/`. [Draft protocol](docs/DOMAIN-ENCODER.md) compares frozen Zoobot nano with SigLIP 2 base and ConvNeXt-nano in12k (`15fd00e9`), using 7 vote-threshold classes. Not run yet; `timm` is not installed.
+- Domain-encoder selection finished 2026-12-18 16:08, with validation only; test is still closed. The split is 11,863 support, 2,137 validation and 1,469 test. An earlier validation split bug, which produced empty validation, was fixed with a salted hash before any features were extracted. Zoobot normalization chosen on validation: `[0, 1]` (70.0% against 64.2% for ImageNet statistics). Best frozen validation accuracy at k=16: Zoobot 70.3% (prototype), SigLIP 52.7% (LDA), ConvNeXt in12k 51.2% (LDA), SigLIP+LoRA 54.4%. With all images: 72.4%, 64.7%, 65.6% and 67.4%. `runs/domain-encoder/lock.sha256` covers 33 files; 51 tests passed.
+
+## Handwritten galaxy classes, 2026-12-23
+
+The user chose to continue galaxy classification with hand-written weights and add classes without training. [Guide and protocol](docs/GALAXY-CIRCUIT.md) · [model](experiments/galaxy_circuit.py) · [evaluation](experiments/galaxy_eval.py) · [validation](runs/galaxy-circuit/selection.json) · [lock](runs/galaxy-circuit/lock.sha256) · [holdout](runs/galaxy-circuit/report.json) · [audit](runs/galaxy-circuit/audit.json).
+
+The [Loch Ericht construction rules](https://www.vals.ai/research/hand-built-language-model) inspired an image measurement pipeline and fixed threshold network. Two JSON rules add [barred spirals](examples/galaxy/barred-spiral.json) under `spiral` and [stars](examples/galaxy/star.json) under `problem`. Rules were revised manually on validation failure cases. No weight fitting, automated weight search, training, pretrained features, optimizer or PyTorch. Checkpoint revision is inapplicable. Base weight SHA-256 is `fc703566e575fa2b4c67a840dc6ea5668a4b0c271e8f8302b9f0d1d02109fefa`.
+
+Data came directly from the training JPEGs of `mwalmsley/gz_euclid` at `c686441f638fa9d646c6b57b272652f7d047ed66`. Reused the 2,137 validation rows. After locking the method, evaluated 2,000 new, distinct JPEGs per original class outside the entire 14,000-image support and validation pool. The published Euclid **test remains closed** for the domain-encoder study. All 33 hashes in its original lock still verify. The new 14,000-image holdout is now known.
+
+The budget was one CPU measurement pass per image shared by the original and patched predictions, with zero training examples and steps. No inference seed. Paired bootstrap seed 20261223, 5,000 draws. Use a fresh output directory when repeating. The local environment has Python 3.14.10, NumPy 2.5.5, Pillow 13.0.0 and PyArrow 26.0.1.
+
+```bash
+source runs/galaxy-env/bin/activate
+python -m unittest discover -s tests -p 'test_galaxy*.py'
+python -m experiments.galaxy_eval --output-dir runs/galaxy-circuit
+sha256sum docs/GALAXY-CIRCUIT.md experiments/galaxy_circuit.py experiments/galaxy_eval.py examples/galaxy/*.json tests/test_galaxy*.py runs/galaxy-circuit/selection.json runs/galaxy-circuit/validation.csv > runs/galaxy-circuit/lock.sha256
+sha256sum --check runs/galaxy-circuit/lock.sha256
+python -m experiments.galaxy_eval --output-dir runs/galaxy-circuit --evaluate
+python -S runs/galaxy-circuit/check.py
+```
+
+| Measurement | Validation | New holdout |
+| --- | ---: | ---: |
+| Seven original classes, all images | 1,226/2,137 (57.37%) | 7,955/14,000 (56.82%) |
+| Nine-class targets, before patches | 1,075/2,032 (52.90%) | 6,961/13,407 (51.92%) |
+| Same targets, after patches | 1,108/2,032 (54.53%) | 7,140/13,407 (53.26%) |
+| Fixes / regressions | 39 / 6 | 232 / 53 |
+
+The expanded task excludes 593 holdout images with unresolved subtype votes from both scores. The gain was **+1.34 percentage points** (paired 95% interval +1.09 to +1.58). On the 12,197 images retaining old labels, accuracy fell from 57.07% to 56.64%. Of 241 barred-spiral calls, 90 were correct (37.34% precision, 11.49% recall, 37 regressions). Of 166 star calls, 142 were correct (85.54% precision, 33.26% recall, 16 regressions). Only 428 of 783 true barred spirals and 318 of 427 true stars reached the corresponding parent. These are exploratory detectors with limited recall. No comparison with trained encoders on different splits.
+
+Proof level is real CPU inference in an isolated environment with neither torch nor torchvision installed. Two validation runs produced byte-identical CSV and JSON. An independent check matched JPEG hashes, split isolation and all vote labels on 16,137 rows. [Standard-library replay](runs/galaxy-circuit/check.py) matched every base and patched decision from stored measurements, both patch orders, all counts and the mapping back to the original labels. A direct row bootstrap reproduced the interval endpoints within 0.02 points. All 14 new tests and the two offline comparison tests passed. Full `python -m unittest discover -s tests` in this environment cannot import nine legacy test modules that require torch or safetensors. The PyTorch training pilot was outside this experiment.
+
+[Standalone bundle](runs/thetaforge-galaxy.zip) · [Thai instructions](runs/galaxy-circuit/README.md). SHA-256 `af6ebcf31a7e86745e47764a43d4d2cbfb267152b2fb33ebbaa88d81baaf7f70`. Extracted all 17 files, checked the nine locked digests and reran all 14 tests in a fresh environment containing only NumPy and Pillow. The bundle excludes images. The [local demo](runs/galaxy-circuit/demo/) uses validation rows 103352, 101629 and 1190 as images 1–3. The third rule is a geometric example with no volunteer label. All six orders of the three rules matched on these examples and removal restored both the base prediction and measurements.
+
+```bash
+runs/galaxy-env/bin/python -m experiments.galaxy_circuit runs/galaxy-circuit/demo/3.jpg --patch runs/galaxy-circuit/demo/circular.json
+```
+
+## Neural Circuit Compiler handoff, 2026-12-23
+
+Read the [implementation plan](docs/NEURAL-CIRCUIT-COMPILER.md) before extending the handwritten galaxy classifier with new measurements. It proposes AI-authored rules and a removable ring detector with the original circuit frozen. The current evaluator has no ring labels.
+
+**Implemented 2026-12-23.** [Guide, constants and results](docs/CIRCUIT-COMPILER.md) · [compiler](experiments/circuit_compiler.py) · [ring rule](examples/galaxy/ring-candidate.json) · [real-image check](runs/circuit-compiler/regression.json) · [lock](runs/circuit-compiler/lock.sha256). `ring-candidate` passes synthetic images and **fails on real rings**. `ring-shoulder` replaces it, see below. Compiled ring fingerprint `e3453e83a440ba436abb3adb113dc6fbe6c63475c8eee24d5ee3f112adca8a5e` (contrast measurements at version 2 after a formula bug fix, constants unchanged). The base fingerprint, both shipped rule hashes and the original galaxy lock are unchanged.
+
+- With the ring rule omitted, all 16,137 stored validation and holdout predictions match. The ring circuit matched none of them, and 807 were unmeasurable. Ring truth is unknown, so this is not a precision result.
+- Synthetic rings added to the 1,903 real `round` images reached the final label in 4, 118 and 501 cases at peak brightness 0.1, 0.2 and 0.4. Sensitivity to faint rings is poor. The rule was not tuned on this.
+- **Labelled validation 2026-12-23: the first ring rule fails on real rings.** [Protocol](docs/RING-EVALUATION.md) · [results](docs/CIRCUIT-COMPILER.md#labelled-validation-2026-12-23) · [evaluator](experiments/ring_eval.py) · [report](runs/ring-eval/validation.json). Compiler as run: `runs/ring-eval/circuit_compiler-v1.py`, which matches the hash in `runs/circuit-compiler/lock.sha256`. `ring_eval-v1.py` was reformatted after the run and is not byte-identical to the evaluator that ran. Primary view: 0/543 closed rings, 1/947 pseudorings, 0/1,815 non-rings. Inner contrast failed in 540 of 542 measurable misses because real rings are shoulders on fading light. AUC of inner contrast 0.775. Base label was `round` for only 59 of 543.
+- **`ring-shoulder`, 2026-12-23, meets the validation targets narrowly.** [Declaration](docs/RING-EVALUATION.md#third-measurement) · [rule](examples/galaxy/ring-shoulder.json) · [report](runs/ring-eval/validation-ring-shoulder.json) · [lock](runs/ring-eval/candidate.sha256). It finds 272/543 closed rings (50.1%, interval 45.9–54.3) with 19/1,815 non-rings (1.0%) and 410/947 pseudorings. The earlier fixed-10% version found 106/543 with 1/1,815 ([report](runs/ring-eval/shoulder-1/validation-ring-shoulder.json)). It passes the 50% target by one galaxy. There was no automated search and the limits follow conventions, but the design was revised by hand twice after labelled validation results, so the score is optimistic. At matched image quality the non-ring rate is 0.4–3.5% ([check](runs/ring-eval/quality.json)). It needs a crop about 4.2 R90 wide.
+- **Ring holdout opened once, 2026-12-23: passed.** [Report](runs/ring-eval/holdout-ring-shoulder.json) · [lock](runs/ring-eval/holdout.lock). Closed rings 304/574 (53.0%, interval 48.9–57.0), non-rings 22/1,760 (1.3%, interval 0.8–1.9), pseudorings 419/943 (44.4%). The criterion, declared first, was at least 50% and at most 5% by count. The same code reproduced the validation CSV byte for byte before opening. Proof level: real CPU inference on labelled SDSS images. It is not evidence for Euclid. **This holdout is now known**, so a revised rule needs new labelled data.
+- Data: ring types from [Buta 2017](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/MNRAS/471/4027), votes from GZ2 Hart 2016, images from `mwalmsley/gz2` `all/` at `7d1040db6ae5da099c710e3a6114349d846481d4` (CC BY-NC-SA 4.0). The Zenodo archive ran at 40 KB/s. 48 images compared with it differed by at most 0.014 of 255 grey levels on average. GZ Cosmic Dawn has only 35 clear ring votes.
+- Ring validation budget: one CPU pass per image and view, two fixed views, no training, seed or checkpoint. Hash salts fix the split.
+
+```bash
+runs/galaxy-env/bin/python -m experiments.ring_eval prepare --output-dir runs/ring-eval
+runs/galaxy-env/bin/python -m experiments.ring_eval validate --output-dir runs/ring-eval --rule examples/galaxy/ring-shoulder.json
+runs/galaxy-env/bin/python -m experiments.ring_eval evaluate --output-dir runs/ring-eval  # refuses to repeat
+PYTHONPATH=. runs/galaxy-env/bin/python runs/ring-eval/euclid.py
+```
+
+- `parent: "round"` also drops hollow and inclined rings.
+- Budget: one CPU pass per image and rule set, plus three injected-ring variants per `round` image. No training examples or steps, no checkpoint. Synthetic image seed 20261223. Labels were not used. The Euclid test stays closed.
+- Proof level: real CPU inference on stored images, synthetic images for the ring detector. All 84 tests passed in `.venv`.
+
+```bash
+source runs/galaxy-env/bin/activate
+python -m unittest discover -s tests -p 'test_circuit_compiler.py'
+PYTHONPATH=. python runs/circuit-compiler/regress.py
+.venv/bin/python -m unittest discover -s tests
+```

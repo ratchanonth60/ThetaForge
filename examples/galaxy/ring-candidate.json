@@ -1,0 +1,11 @@
+{
+  "name": "ring-candidate",
+  "parent": "round",
+  "any": [
+    {
+      "ring_inner_contrast": [0.1, 1],
+      "ring_outer_contrast": [0.1, 1],
+      "ring_coverage": [0.75, 1]
+    }
+  ]
+}

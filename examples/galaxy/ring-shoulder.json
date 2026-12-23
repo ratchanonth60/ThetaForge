@@ -1,0 +1,11 @@
+{
+  "name": "ring-shoulder",
+  "parent": "*",
+  "any": [
+    {
+      "ring_dip": [3, 1000],
+      "ring_ridge": [3, 1000],
+      "ring_closure": [0.75, 1]
+    }
+  ]
+}

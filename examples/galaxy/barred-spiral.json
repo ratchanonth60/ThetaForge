@@ -1,0 +1,16 @@
+{
+  "name": "barred-spiral",
+  "parent": "spiral",
+  "any": [
+    {
+      "axis_ratio": [0.5, 1],
+      "width": [0.17, 1],
+      "offset": [0, 0.0625],
+      "inner_ellipticity": [0.25, 1],
+      "ellipticity_drop": [0.1, 1],
+      "inner_twist_deg": [0, 10],
+      "asymmetry": [0, 0.25],
+      "twist_deg": [10, 90]
+    }
+  ]
+}
