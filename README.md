@@ -31,6 +31,14 @@ Use a centred galaxy image in place of `cutout.jpg`. The command prints the orig
 
 On 13,407 [held-out Euclid images with clear votes](MEMORY.md#handwritten-galaxy-classes-2026-12-23), the two rules raised nine-class accuracy from **51.92% to 53.26%**. They fixed 232 predictions and broke 53. They missed most positive examples, detecting 90 of 783 barred spirals and 142 of 427 stars.
 
+## A transformer written by hand
+
+One [byte-level transformer](docs/HAND-TRANSFORMER.md) with no trained weights adds numbers of up to 120 digits and predicts Wikipedia text at **2.92 bits per byte**. gzip takes 3.67 when it is restarted on the same 4 KB chunks. Get `enwik8` only if you want to score text.
+
+```bash
+python -m experiments.hand_model complete "123456789+987654321="
+```
+
 ## Quickstart
 
 Use Python 3.10+ with Bash or Zsh. The test suite runs offline after installation.

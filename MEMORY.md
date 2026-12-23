@@ -310,3 +310,19 @@ runs/galaxy-env/bin/python -m experiments.sdss_rules validate --output-dir runs/
 runs/galaxy-env/bin/python -m experiments.sdss_rules bright-validation --output-dir runs/sdss-rules
 runs/galaxy-env/bin/python -m experiments.sdss_rules bright-holdout --output-dir runs/sdss-rules  # refuses to repeat
 ```
+
+### Hand-written transformer, 2026-12-23
+
+The user said the work had drifted from Loch Ericht: range rules with Python measurements are not a model built by hand. Now building a byte transformer whose weights do the computation. [Protocol and log](docs/HAND-TRANSFORMER.md) · [engine](experiments/hand_transformer.py) · [weights](experiments/hand_model.py) · [practice report](runs/hand/practice-v1.json).
+
+- **v3 met all three declared criteria on validation, scored once.** 2.92 bits/byte on 128 chunks of enwik8 90–95 MB, against 3.47 PPMd, 3.67 gzip and 3.72 xz restarted per chunk. Whole-file compressors still win (PPMd 1.90). [Report](runs/hand/validation.json) · [lock](runs/hand/validation.lock).
+- Addition 103/103 up to 120 digits in the same weights. 62.5M parameters, 1.09M non-zero. No training, corpus counts, search or checkpoint. Problem seeds 1 and 2.
+- Practice history: v1 3.53, v2 cautious copying 3.51, v3 786 typed words 3.03 (same 16 chunks).
+- enwik8 in `data/enwik8/` (SHA-1 57b8363b…). **The last 5 MB is closed.** Validation is now known. Next lever: more typed words and spelling rules.
+- The SDSS bright-only round is still uncommitted.
+
+```bash
+runs/galaxy-env/bin/python -m experiments.hand_model complete "58+67="
+OPENBLAS_NUM_THREADS=2 runs/galaxy-env/bin/python -m experiments.hand_model score practice --chunks 48 --workers 6
+OPENBLAS_NUM_THREADS=2 runs/galaxy-env/bin/python -m experiments.hand_model score validation --chunks 128 --workers 6 --output runs/hand/validation.json  # done, refuses to repeat
+```
