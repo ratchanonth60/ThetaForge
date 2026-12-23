@@ -1,0 +1,38 @@
+{
+  "name": "sdss-spectral-class",
+  "source": "csv",
+  "features": {
+    "photo_type": "SDSS morphology class from the images, 3 = extended, 6 = point source",
+    "u_g": "PSF colour u-g, mag",
+    "g_r": "PSF colour g-r, mag",
+    "r_i": "PSF colour r-i, mag",
+    "i_z": "PSF colour i-z, mag",
+    "u": "PSF magnitude u",
+    "g": "PSF magnitude g",
+    "err_u": "PSF magnitude error in u",
+    "err_g": "PSF magnitude error in g",
+    "err_i": "PSF magnitude error in i",
+    "gri_margin": "0.44(g-r) - 0.358 - (r-i), mag. Positive inside the gri region, Richards et al. 2002 eq. 6D",
+    "riz_margin": "0.52(r-i) - 0.412 - (i-z), mag. Positive inside the riz region, eq. 7F",
+    "ugr_margin": "0.44(u-g) - 0.56 - (g-r), mag. Positive inside the ugr region, eq. 8F"
+  },
+  "classes": [
+    "STAR",
+    "GALAXY",
+    "QSO"
+  ],
+  "rules": [
+    {"class": "GALAXY", "when": {"photo_type": [3, 3]}},
+    {"class": "STAR", "when": {"photo_type": [6, 6], "u_g": [-0.8, 0.7], "g_r": [-0.8, -0.1], "r_i": [-0.6, -0.1], "i_z": [-1, -0.1]}},
+    {"class": "STAR", "when": {"photo_type": [6, 6], "u_g": [0.7, 1.4], "g_r": [-0.5, 0], "r_i": [-0.5, 0.2], "i_z": [-0.4, 0.2]}},
+    {"class": "STAR", "when": {"photo_type": [6, 6], "g_r": [-0.3, 1.25], "r_i": [0.6, 2], "i_z": [0.4, 1.2], "err_g": [0, 0.2]}},
+    {"class": "QSO", "when": {"photo_type": [6, 6], "u_g": [-1000, 0.6], "err_u": [0, 0.1], "err_g": [0, 0.1]}},
+    {"class": "QSO", "when": {"photo_type": [6, 6], "err_i": [0, 0.2], "u_g": [1.5, 1000], "g_r": [2.1, 1000], "i_z": [-1, 0.25]}},
+    {"class": "QSO", "when": {"photo_type": [6, 6], "err_i": [0, 0.2], "u_g": [1.5, 1000], "g_r": [0.7, 1000], "gri_margin": [0, 1000], "i_z": [-1, 0.25]}},
+    {"class": "QSO", "when": {"photo_type": [6, 6], "err_i": [0, 0.2], "u": [20.6, 1000], "g_r": [2.1, 1000], "i_z": [-1, 0.25]}},
+    {"class": "QSO", "when": {"photo_type": [6, 6], "err_i": [0, 0.2], "u": [20.6, 1000], "g_r": [0.7, 1000], "gri_margin": [0, 1000], "i_z": [-1, 0.25]}},
+    {"class": "QSO", "when": {"photo_type": [6, 6], "err_i": [0, 0.2], "u": [21.5, 1000], "g": [21, 1000], "r_i": [0.6, 1000], "i_z": [-1, 1000], "riz_margin": [0, 1000]}},
+    {"class": "QSO", "when": {"photo_type": [6, 6], "u": [20.6, 1000], "u_g": [1.5, 1000], "g_r": [-1000, 1.2], "r_i": [-1000, 0.3], "i_z": [-1, 1000], "ugr_margin": [0, 1000]}},
+    {"class": "STAR", "when": {"photo_type": [6, 6]}}
+  ]
+}

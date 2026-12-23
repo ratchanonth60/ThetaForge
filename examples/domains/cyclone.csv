@@ -1,0 +1,7 @@
+id,wind_kt,expected
+made-up-1,30,depression
+made-up-2,64,category-1
+made-up-3,112,category-3
+made-up-4,130,super-typhoon
+made-up-5,150,super-typhoon
+made-up-6,,

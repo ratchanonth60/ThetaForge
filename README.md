@@ -27,7 +27,7 @@ python -m experiments.galaxy_circuit cutout.jpg \
   --patch examples/galaxy/barred-spiral.json --patch examples/galaxy/star.json
 ```
 
-Use a centred galaxy image in place of `cutout.jpg`. The command prints the original class, the refined class and the measurements used in the decision. [Write a JSON rule](docs/GALAXY-CIRCUIT.md#add-your-own-class) to add another class. Omit a patch to undo it. The [circuit compiler](docs/CIRCUIT-COMPILER.md) supports rules on new measurements, including an experimental ring detector that [found 304 of 574 labelled SDSS rings on a holdout](docs/CIRCUIT-COMPILER.md#ring-shoulder-rule), with 22 false matches among 1,760 non-rings.
+Use a centred galaxy image in place of `cutout.jpg`. The command prints the original class, the refined class and the measurements used in the decision. [Write a JSON rule](docs/GALAXY-CIRCUIT.md#add-your-own-class) to add another class. Omit a patch to undo it. For **other data**, the [rule compiler](docs/RULE-COMPILER.md) applies the same kind of rules to any CSV or general images. The [circuit compiler](docs/CIRCUIT-COMPILER.md) supports rules on new measurements, including an experimental ring detector that [found 304 of 574 labelled SDSS rings on a holdout](docs/CIRCUIT-COMPILER.md#ring-shoulder-rule), with 22 false matches among 1,760 non-rings.
 
 On 13,407 [held-out Euclid images with clear votes](MEMORY.md#handwritten-galaxy-classes-2026-12-23), the two rules raised nine-class accuracy from **51.92% to 53.26%**. They fixed 232 predictions and broke 53. They missed most positive examples, detecting 90 of 783 barred spirals and 142 of 427 stars.
 

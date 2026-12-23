@@ -1,0 +1,17 @@
+{
+  "name": "tropical-cyclone",
+  "source": "csv",
+  "features": {
+    "wind_kt": "Maximum 1-minute sustained surface wind, whole knots"
+  },
+  "classes": ["depression", "storm", "category-1", "category-2", "category-3", "category-4", "category-5"],
+  "rules": [
+    {"class": "depression", "when": {"wind_kt": [0, 33]}},
+    {"class": "storm", "when": {"wind_kt": [34, 63]}},
+    {"class": "category-1", "when": {"wind_kt": [64, 82]}},
+    {"class": "category-2", "when": {"wind_kt": [83, 95]}},
+    {"class": "category-3", "when": {"wind_kt": [96, 112]}},
+    {"class": "category-4", "when": {"wind_kt": [113, 136]}},
+    {"class": "category-5", "when": {"wind_kt": [137, 250]}}
+  ]
+}

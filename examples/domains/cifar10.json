@@ -1,0 +1,25 @@
+{
+  "name": "cifar10-colour",
+  "source": "basic-image",
+  "features": {
+    "brightness": "Mean brightness, 0 to 1",
+    "saturation": "Mean of largest minus smallest colour channel, 0 to 1",
+    "green_excess": "Mean green minus the average of red and blue, -1 to 1",
+    "top_blue": "Mean blue minus red in the top third, -1 to 1",
+    "blue_minus_red": "Mean blue minus red, -1 to 1",
+    "edge_density": "Fraction of pixels whose brightness changes by more than 0.1 per pixel, 0 to 1"
+  },
+  "classes": ["airplane", "automobile", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck"],
+  "rules": [
+    {"class": "airplane", "when": {"top_blue": [0.05, 1], "edge_density": [0, 0.2]}},
+    {"class": "ship", "when": {"blue_minus_red": [0.05, 1]}},
+    {"class": "deer", "when": {"green_excess": [0.05, 1]}},
+    {"class": "frog", "when": {"green_excess": [0, 1], "brightness": [0, 0.4]}},
+    {"class": "truck", "when": {"edge_density": [0.4, 1], "saturation": [0, 0.1]}},
+    {"class": "automobile", "when": {"edge_density": [0.4, 1]}},
+    {"class": "bird", "when": {"edge_density": [0, 0.1]}},
+    {"class": "horse", "when": {"blue_minus_red": [-1, -0.1]}},
+    {"class": "dog", "when": {"brightness": [0.5, 1]}},
+    {"class": "cat", "when": {}}
+  ]
+}

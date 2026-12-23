@@ -283,3 +283,28 @@ python -m unittest discover -s tests -p 'test_circuit_compiler.py'
 PYTHONPATH=. python runs/circuit-compiler/regress.py
 .venv/bin/python -m unittest discover -s tests
 ```
+
+## Rules for any dataset, 2026-12-23
+
+The user asked for the compiler to work beyond Galaxy Zoo. [Guide](docs/RULE-COMPILER.md) · [compiler](experiments/rule_compiler.py) · [domains](examples/domains/) · [report](runs/rule-compiler/report.json). A new table needs a CSV and one domain JSON. New image measurements still need reviewed code. The locked galaxy and ring files were not changed, and ring rules stay on `circuit_compiler.py`.
+
+- Galaxy parity: same base and patch fingerprints, 0 mismatches on 16,137 stored rows.
+- CIFAR-10 portability check: 1,962/10,000 (19.6%) on `data_batch_5`, with rules declared before one scoring pass. No training, seed or checkpoint. `test_batch` was not used. Not a benchmark result.
+- First real table: SDSS, see below.
+
+```bash
+PYTHONPATH=. runs/galaxy-env/bin/python runs/rule-compiler/check.py
+```
+
+### SDSS spectral class from published cuts, 2026-12-23
+
+[Protocol](docs/SDSS-RULES.md) · [results](docs/RULE-COMPILER.md#sdss-star-galaxy-or-quasar) · [evaluator](experiments/sdss_rules.py) · [report](runs/sdss-rules/validation.json) · [misses](runs/sdss-rules/misses.json) · [lock](runs/sdss-rules/before-validation.sha256). **Failed its declared criterion** (quasar precision and recall at least 50%): recall 603/1,393 (43.3%), precision 603/691 (87.3%). Accuracy 8,964/9,972 (89.9%) against 84.7% for morphology alone. Recall falls from 71.5% at i < 19.1 to 27.8% beyond 20.2, outside the published cuts' range.
+
+- Data: SDSS DR16 from VizieR V/154, 8° × 8° at the north Galactic pole, 16 tiles in `data/sdss16/`. `sdss.org` hosts did not resolve from this machine. No dust correction.
+- Budget: one CPU pass, no training, seed or checkpoint. Hash salts fix the sample and split.
+- The holdout (`runs/sdss-rules/holdout.csv`, 10,028 rows) is **unscored**. A bright-only version would be a new protocol, chosen after seeing validation.
+
+```bash
+runs/galaxy-env/bin/python -m experiments.sdss_rules prepare --output-dir runs/sdss-rules
+runs/galaxy-env/bin/python -m experiments.sdss_rules validate --output-dir runs/sdss-rules
+```

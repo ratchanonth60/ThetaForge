@@ -1,0 +1,5 @@
+{
+  "name": "super-typhoon",
+  "parent": "*",
+  "any": [{"wind_kt": [130, 250]}]
+}
