@@ -1,7 +1,10 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from experiments.rule_compiler import load_domain, number
-from experiments.sdss_rules import DOMAIN, measurements, summarise
+from experiments.sdss_rules import BRIGHT, DOMAIN, bright, measurements, summarise
 
 
 def predict(kind="6", errors="0.02", **mags):
@@ -36,3 +39,19 @@ class SdssRulesTest(unittest.TestCase):
         self.assertEqual((report["accuracy"]["k"], report["unanswered"]), (1, 1))
         self.assertEqual((report["recall"]["QSO"]["rate"], report["precision"]["QSO"]["rate"]), (0.5, 0.5))
         self.assertIsNone(report["precision"]["GALAXY"])
+
+    def test_bright_rules_only_add_the_magnitude_limits(self):
+        full, limited = (json.loads(p.read_text())["rules"] for p in (DOMAIN, BRIGHT))
+        self.assertEqual([r | {"when": {"i": [15, 19.1]} | r["when"]} for r in full], limited)
+
+    def test_bright_holdout_needs_its_lock(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "holdout.csv").write_text("x")
+            (root / "bright.lock").write_text("")
+            with self.assertRaisesRegex(ValueError, "Not locked"):
+                bright(root, "holdout")
+            self.assertFalse((root / "bright-holdout.csv").exists())
+            (root / "bright-holdout.json").write_text("{}")
+            with self.assertRaisesRegex(FileExistsError, "Already scored"):
+                bright(root, "holdout")

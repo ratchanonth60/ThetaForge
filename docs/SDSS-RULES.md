@@ -34,3 +34,13 @@ Validation only: accuracy, and precision and recall per class with 95% Wilson in
 ## Known bias
 
 SDSS chose many of its quasar targets **with these same cuts**, so quasars that the cuts miss are less likely to have a spectrum. Recall here is therefore higher than it would be for all quasars. Later programmes added other selection methods and fainter objects, which lowers it. The mix of classes is that of the spectroscopic survey, not the sky.
+
+## Bright-only version
+
+Declared 2026-12-23, **after** the version above failed on validation and before any holdout row was scored. The colour limits do not change. The [bright rules](../examples/domains/sdss-bright.json) add one condition to every rule, 15.0 ≤ i ≤ 19.1, the range the paper used for its low-redshift quasar targets. Outside it the answer is `null`. The paper's fainter limit of 20.2 for high-redshift targets is not used.
+
+- **Magnitude:** PSF i, computed as g − (g − r) − (r − i). It has no dust correction, while the paper's limit does.
+- **Scored rows:** holdout rows inside the range. Rows outside it, and the quasars lost with them, are reported as coverage and are not counted as wrong.
+- **Success:** the same criterion as above on the scored rows. Quasar precision and recall both at least 50%, and accuracy above both comparisons.
+- **Expectation:** on validation this version found 198 of 277 quasars (71.5%) with 93.4% precision, so passing is likely. The scope was chosen because of the validation result, and the holdout checks that it holds on new objects.
+- The holdout is scored once. No revision follows on these rows.

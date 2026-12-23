@@ -64,6 +64,21 @@ Published colour cuts on 9,972 real validation rows, scored once under a [protoc
 
 - **Brightness explains much of it.** Recall was 71.5% at i < 19.1, 56.7% at 19.1–20.2 and 27.8% for fainter quasars. The cuts were published for a survey limited to i < 19.1, or 20.2 at high redshift, and 790 of the 1,393 quasars here are fainter than 20.2.
 - **Where the 790 missed quasars fell:** 380 in 0.6 < u − g < 1.5, where they overlap ordinary stars, 235 blue enough but with u or g errors of 0.1 mag or more, 106 extended, 68 redder and outside the high-redshift regions, 1 in a rejection box.
-- This breakdown was made after scoring. No limit was changed, and the holdout of 10,028 rows is unscored. Recall is biased upward because SDSS used these cuts to choose targets.
+- This breakdown was made after scoring. No limit was changed, and this version was never scored on the holdout. Recall is biased upward because SDSS used these cuts to choose targets.
+
+#### Bright objects only
+
+The [bright rules](../examples/domains/sdss-bright.json) keep every colour limit and answer only for 15.0 ≤ i ≤ 19.1, the paper's range for low-redshift targets. That scope was [declared](SDSS-RULES.md#bright-only-version) after the result above. **It met the criterion on the holdout, scored once.**
+
+| Holdout, 4,129 rows in range | Rules | Morphology alone | Always GALAXY |
+| --- | ---: | ---: | ---: |
+| Accuracy | **97.6%** (4,031), 95% interval 97.1–98.0% | 92.1% | 61.2% |
+| Quasar precision | **94.2%** (242/257), 90.6–96.4% | none called | none called |
+| Quasar recall | **77.3%** (242/313), 72.4–81.6% | 0% | 0% |
+
+- **Coverage is the cost.** The rules answer 41% of holdout rows and give `null` for the rest. Only 313 of 1,425 quasars are in range, so 17% of all holdout quasars are found.
+- Of the 71 quasars missed in range, 39 were called stars and 32 galaxies.
+- The target-selection bias above is strongest here, because bright quasars are the ones SDSS chose with these cuts.
+- This holdout is now known. A revised rule needs other sky.
 
 A rule is only as good as its measurements. A result on one dataset says nothing about another.

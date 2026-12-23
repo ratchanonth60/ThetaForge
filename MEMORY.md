@@ -302,9 +302,11 @@ PYTHONPATH=. runs/galaxy-env/bin/python runs/rule-compiler/check.py
 
 - Data: SDSS DR16 from VizieR V/154, 8° × 8° at the north Galactic pole, 16 tiles in `data/sdss16/`. `sdss.org` hosts did not resolve from this machine. No dust correction.
 - Budget: one CPU pass, no training, seed or checkpoint. Hash salts fix the sample and split.
-- The holdout (`runs/sdss-rules/holdout.csv`, 10,028 rows) is **unscored**. A bright-only version would be a new protocol, chosen after seeing validation.
+- **Bright-only version passed on the holdout, opened once 2026-12-23.** [Declaration](docs/SDSS-RULES.md#bright-only-version) · [rules](examples/domains/sdss-bright.json) · [report](runs/sdss-rules/bright-holdout.json) · [lock](runs/sdss-rules/bright.lock). Same colour limits, scope 15.0 ≤ i ≤ 19.1 chosen after validation. In range: accuracy 4,031/4,129 (97.6%) against 92.1% for morphology alone, quasar recall 242/313 (77.3%), precision 242/257 (94.2%). Coverage 41% of rows and 313 of 1,425 quasars. Separate code reproduced every count. Recall is inflated by SDSS target selection. **This holdout is now known.**
 
 ```bash
 runs/galaxy-env/bin/python -m experiments.sdss_rules prepare --output-dir runs/sdss-rules
 runs/galaxy-env/bin/python -m experiments.sdss_rules validate --output-dir runs/sdss-rules
+runs/galaxy-env/bin/python -m experiments.sdss_rules bright-validation --output-dir runs/sdss-rules
+runs/galaxy-env/bin/python -m experiments.sdss_rules bright-holdout --output-dir runs/sdss-rules  # refuses to repeat
 ```
