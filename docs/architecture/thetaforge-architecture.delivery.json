@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "ba48f613-f990-4d7a-8aa6-223b14f789d0",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/home/noobmaster/work/ThetaForge/docs/architecture/candidate.json",
+  "output": "/home/noobmaster/work/ThetaForge/docs/architecture/thetaforge-architecture.html",
+  "specification": {
+    "sha256": "02beff71b0a295cfdc14d833ab60de559c959a29a2c7f6b26e91ff6d729babb3",
+    "bytes": 7293
+  },
+  "artifact": {
+    "sha256": "3bc314202903ad73fd6bfbab2ef32af3c11c994e06cc35eff9adf039fcd1180d",
+    "bytes": 862579
+  }
+}

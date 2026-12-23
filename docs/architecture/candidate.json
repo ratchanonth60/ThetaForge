@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ThetaForge benchmark architecture",
+    "output": "docs/architecture/thetaforge-architecture.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "git@github.com:ratchanonth60/ThetaForge.git",
+      "provider": "github",
+      "link_mode": "local-only",
+      "revision": "e4cbebe69f7f483488a28146bba729c257ee901e"
+    }
+  },
+  "components": [
+    { "id": "researcher", "type": "external", "label": "Researcher", "sublabel": "thetaforge CLI", "pos": [40, 240], "size": [130, 70] },
+    { "id": "train-entry", "type": "backend", "label": "train.py", "sublabel": "args · load · save", "pos": [290, 240], "size": [160, 70],
+      "sources": [{ "path": "train.py", "line": 31, "end_line": 131 }] },
+    { "id": "parent-training", "type": "backend", "label": "Parent training", "sublabel": "agents/architect.py", "tag": "1 CNN → 2 forks", "pos": [580, 240], "size": [170, 70],
+      "sources": [{ "path": "agents/architect.py", "line": 28, "end_line": 35 }, { "path": "benchmarks/cifar10.py", "line": 8, "end_line": 30 }] },
+    { "id": "theta-roundtrip", "type": "backend", "label": "Theta round-trip", "sublabel": "core/ encode → decode", "tag": "latent genome", "pos": [850, 240], "size": [170, 70],
+      "sources": [{ "path": "experiments/run.py", "line": 59, "end_line": 67 }, { "path": "core/encoder.py", "line": 1, "end_line": 3 }, { "path": "core/decoder.py", "line": 6, "end_line": 41 }] },
+    { "id": "search-arms", "type": "backend", "label": "Four search arms", "sublabel": "latent · weight · hybrid · AdamW", "tag": "equal budget", "pos": [1155, 240], "size": [200, 70],
+      "sources": [{ "path": "experiments/run.py", "line": 111, "end_line": 133 }, { "path": "evolution/population.py", "line": 62, "end_line": 92 }, { "path": "optimizers/hybrid_optimizer.py", "line": 21, "end_line": 53 }] },
+    { "id": "heldout-test", "type": "security", "label": "Held-out test", "sublabel": "after selection", "tag": "skipped with --pilot", "pos": [1485, 240], "size": [160, 70],
+      "sources": [{ "path": "experiments/run.py", "line": 148, "end_line": 162 }] },
+    { "id": "rsi-runner", "type": "backend", "label": "RSI runner", "sublabel": "experiments/rsi.py", "tag": "validation-only", "pos": [290, 60], "size": [160, 70],
+      "sources": [{ "path": "experiments/rsi.py", "line": 16, "end_line": 28 }, { "path": "agents/rsi.py", "line": 9, "end_line": 54 }] },
+    { "id": "cifar10", "type": "database", "label": "CIFAR-10", "sublabel": "45k train / 5k val / test", "pos": [585, 60], "size": [160, 70],
+      "sources": [{ "path": "benchmarks/cifar10.py", "line": 33, "end_line": 40 }, { "path": "benchmarks/cifar10.py", "line": 88, "end_line": 91 }, { "path": "benchmarks/__init__.py", "line": 14, "end_line": 22 }] },
+    { "id": "theta-200m", "type": "cloud", "label": "Theta-200M", "sublabel": "frozen WeightSpacePipeline", "pos": [850, 60], "size": [170, 70],
+      "sources": [{ "path": "train.py", "line": 89, "end_line": 91 }] },
+    { "id": "runs-store", "type": "database", "label": "runs/", "sublabel": "report.json + safetensors", "pos": [290, 440], "size": [160, 70],
+      "sources": [{ "path": "train.py", "line": 124, "end_line": 130 }] },
+    { "id": "checkpoint-edits", "type": "backend", "label": "Checkpoint edits", "sublabel": "surgery · spatial", "pos": [40, 440], "size": [140, 70],
+      "sources": [{ "path": "experiments/surgery.py", "line": 20, "end_line": 27 }, { "path": "experiments/spatial.py", "line": 238, "end_line": 256 }] },
+    { "id": "dashboard", "type": "frontend", "label": "Dashboard", "sublabel": "dashboard/index.html", "pos": [290, 610], "size": [160, 70],
+      "sources": [{ "path": "dashboard/index.html", "line": 108, "end_line": 129 }] },
+    { "id": "pilot-diagnostics", "type": "backend", "label": "Pilot diagnostics", "sublabel": "crossover · mutation · grad", "pos": [850, 440], "size": [170, 70],
+      "sources": [{ "path": "experiments/diagnostics.py", "line": 12, "end_line": 67 }, { "path": "experiments/run.py", "line": 106, "end_line": 110 }] },
+    { "id": "evaluator", "type": "backend", "label": "Evaluator", "sublabel": "agents/evaluator.py", "tag": "loss + accuracy", "pos": [1175, 440], "size": [160, 70],
+      "sources": [{ "path": "agents/evaluator.py", "line": 13, "end_line": 26 }, { "path": "experiments/run.py", "line": 44, "end_line": 46 }] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "run_experiment() · experiments/run.py", "wraps": ["parent-training", "theta-roundtrip", "search-arms", "heldout-test", "pilot-diagnostics", "evaluator"] }
+  ],
+  "connections": [
+    { "id": "cli", "from": "researcher", "to": "train-entry", "label": "CLI flags", "variant": "emphasis" },
+    { "id": "start-run", "from": "train-entry", "to": "parent-training", "label": "run_experiment", "variant": "emphasis" },
+    { "id": "parents-to-theta", "from": "parent-training", "to": "theta-roundtrip", "label": "2 parents", "variant": "emphasis" },
+    { "id": "genomes-to-search", "from": "theta-roundtrip", "to": "search-arms", "label": "genomes + decoder", "variant": "emphasis" },
+    { "id": "winners-to-test", "from": "search-arms", "to": "heldout-test", "label": "best per arm", "variant": "emphasis" },
+    { "id": "tune-policy", "from": "researcher", "to": "rsi-runner", "label": "tune scale" },
+    { "id": "rsi-subprocess", "from": "rsi-runner", "to": "train-entry", "label": "subprocess --pilot", "variant": "dashed" },
+    { "id": "train-split", "from": "cifar10", "to": "parent-training", "label": "train split" },
+    { "id": "encode-decode", "from": "theta-200m", "to": "theta-roundtrip", "label": "encode / decode" },
+    { "id": "write-outputs", "from": "train-entry", "to": "runs-store", "label": "writes" },
+    { "id": "read-checkpoints", "from": "runs-store", "to": "checkpoint-edits", "label": "safetensors" },
+    { "id": "read-report", "from": "runs-store", "to": "dashboard", "label": "report.json" },
+    { "id": "pilot-checks", "from": "theta-roundtrip", "to": "pilot-diagnostics", "label": "--pilot", "variant": "dashed" },
+    { "id": "score-validation", "from": "search-arms", "to": "evaluator", "label": "score on val" },
+    { "id": "score-test", "from": "heldout-test", "to": "evaluator", "label": "test split", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Search protocol", "items": [
+      "Every arm starts from the same two reconstructed parents",
+      "Ranked by validation cross-entropy under one --search-seconds or generation budget",
+      "Hybrid polishes latent children with AdamW through the frozen decoder"
+    ] },
+    { "dot": "rose", "title": "Test isolation", "items": [
+      "--pilot never loads the CIFAR-10 test split",
+      "Test is scored only after every selection is final",
+      "RSI rejects any trial report that touched test"
+    ] },
+    { "dot": "slate", "title": "Not drawn", "items": [
+      "experiments/vision.py and prototypes.py compare frozen ViT and SigLIP references",
+      "thetaforge/ only re-exports the modules above for compatibility",
+      "--benchmark mnist (padded MNIST, same CNN) and transformer (2-block ViT on CIFAR-10) reuse this path"
+    ] }
+  ]
+}
