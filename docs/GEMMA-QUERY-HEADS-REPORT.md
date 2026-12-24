@@ -106,7 +106,43 @@ Running a complete 8-subset causal ablation on both the recorded 64-prompt overr
 
 ---
 
-## 4. Honest Boundaries & Open Questions
+## 4. Why Scalar `1.5×` Works Cross-Lingually: Geometry, Low-Rank Subspace, and Automatic Discovery (Algorithm 1)
+
+### A. Cross-Lingual Shared Direction + Magnitude Deficit (5 Languages)
+
+Measuring the post-norm residual vectors emitted by `(23, 0)`, `(23, 6)`, `(28, 6)` and neighbor control `(23, 1)` on 16 parallel entity queries across `en`, `th`, `ja`, `ko`, and `es` (`runs/gemma-recall/geometry_svd.py`) reveals a clean geometric explanation for why an isotropic `1.5×` scalar helps unrelated scripts simultaneously:
+
+| Head | Distance | Centered cosine vs EN (`th / ja / ko / es`) | Centered norm ratio vs EN (`en / th / ja / ko / es`) |
+| --- | --- | :---: | :---: |
+| **`(23, 0)`** | `near` | **0.894 / 0.921 / 0.919 / 0.905** | 1.00 / 1.24 / 1.51 / 1.35 / 1.00 |
+| **`(23, 0)`** | `far` | **0.773 / 0.902 / 0.910 / 0.904** | 1.00 / **0.655** / 1.25 / 1.11 / **0.855** |
+| **`(23, 6)`** | `far` | **0.875 / 0.924 / 0.944 / 0.935** | 1.00 / **0.452** / 1.15 / 1.05 / 0.952 |
+| **`(28, 6)`** | `far` | **0.845 / 0.865 / 0.869 / 0.883** | 1.00 / **0.443** / **0.654** / **0.689** / **0.775** |
+| `(23, 1)` (neighbor) | `far` | 0.325 / 0.637 / 0.613 / 0.639 | 1.00 / 0.723 / 1.06 / 0.949 / 0.930 |
+
+All three query heads already project entity queries across Latin, Thai, Japanese, Korean, and Spanish into a **tightly shared cross-lingual direction** (`0.84–0.94` centered cosine with English, vs `0.33–0.64` for neighbor `(23, 1)`), while suffering a strong **magnitude deficit** at distance—most acutely in distant Thai (`0.655×` in `(23, 0)`, `0.452×` in `(23, 6)`, `0.443×` in `(28, 6)`) and Spanish (`0.855×` in `(23, 0)`, `0.775×` in `(28, 6)`). Multiplying `(23, 0)` by `1.5×` directly restores distant Thai's query norm (`0.655 × 1.5 = 0.98 ≈ 1.00`) without rotating the shared cross-lingual subspace.
+
+### B. Low-Rank Causal Concentration of `W_O^(23, 0)`
+
+Although `W_O^(23, 0)` (`1536 × 256`, sliding head dimension 256) has a high effective rank (`169.6` by spectral entropy), scaling only its top-`r` singular directions (`W + 0.5 U_r Σ_r V_r^T`) on open dev `2026122401` shows the retrieval boost is strongly concentrated in the leading singular subspace:
+
+- **Top-16** singular vectors (25.3% energy, 28,672 low-rank floats = **0.0006%** of text parameters): `both` `103 → 111/128` (+6.25 pp)
+- **Top-64** (61.2% energy): `both` `112/128` (+7.03 pp, **90%** of full NLL reduction: `1.656 → 1.489` vs full `1.471`)
+- **Top-128** (83.0% energy): `both` `113/128` (+7.81 pp, matching full rank 256: `113/128`, NLL `1.473` vs `1.471`)
+- **Causal control `drop_top_64`** (scaling the remaining 192 orthogonal singular directions, 38.8% energy): only `+1.56 pp` (`105/128`, NLL `1.639` — just 10% of the NLL drop)
+
+### C. Architecture-Agnostic Automatic Discovery (Algorithm 1)
+
+[experiments/query_head_discovery.py](../experiments/query_head_discovery.py) implements **Algorithm 1** without any hardcoded layer or head indices (supporting both hybrid shared-KV models like Gemma 4 and standard GQA models like Qwen/Llama): (1) identify global reader heads on 32 calibration prompts; (2) invert RoPE and trace backward query-margin contributions from each reader to upstream heads; (3) classify top candidates on 16 override prompts into `entity_copier` (`α_entity ≥ 0.35`, `ΔMLP_prior > 0.1`) vs `prior_safe_booster` (`Δmargin > 0`, `ΔMLP_prior ≤ 0.02`).
+
+Run **blindly** on `google/gemma-4-E2B` in **25.7 seconds** (zero gradients):
+- Stage 1–2 recovered the repeated hybrid boundary motif across depth: `(18, 7) → (19, 1)`, `(23, 0)/(23, 6) → (24, 3)`, and `(28, 6)/(24, 7) → (29, 5)`.
+- Stage 3 automatically recovered **`minimal_edit = [(23, 0)]`** (`entity_attn = 0.584`, `ΔMLP_prior = +0.659`) and proposed **`balanced_edit = [(23, 0), (18, 7), (24, 7)]`** (pairing `(23, 0)` with two strong prior-dampening heads: `(18, 7)` `ΔMLP_prior = −0.350`, and `(24, 7)` `ΔMLP_prior = −0.662`).
+- Evaluated on unseen `fresh192` counterfactual overrides, blind **`algo1_balanced`** achieved the highest accuracy (**68/96**, vs `manual_upstream` 67/96, `original` 63/96, `algo1_neighbor` 62/96), **halved prior picks (`6 → 3`)**, and raised mean `fake − prior` margin by **+0.392 nats** (`+1.517 → +1.909`, vs `+1.556` for `manual_upstream`).
+
+---
+
+## 5. Honest Boundaries & Open Questions
 
 - **Not a multi-hop or prefix-disambiguation fix:** Head `(23, 0)` is *necessary* for 2-hop retrieval (`31 → 16/48` when removed) and lowers NLL (`2.327 → 2.167`), but scaling it by `1.5×` does not raise 2-hop accuracy (`30/48`; `upstream` `31/48`). Likewise, on English same-number `twins` tables (`ZR-6179` vs `XZ-6179`), all 21 baseline swap-partner errors remained 21/21 under `UPSTREAM`.
 - **Single-head vs 3-head recommendation:** Use **`single (23, 0)`** (0.0085% of weights) for minimal arbitrary-entity 1-hop lookup; use **`UPSTREAM = ((23, 0), (23, 6), (28, 6))`** (0.0255% of weights) whenever prompts may contradict memorized real-world knowledge.
@@ -114,10 +150,12 @@ Running a complete 8-subset causal ablation on both the recorded 64-prompt overr
 
 ---
 
-## 5. Reproduction
+## 6. Reproduction
 
 ```bash
 python -m unittest discover -s tests -p 'test_gemma*.py'
+python -m unittest discover -s tests -p 'test_query_head_discovery.py'
+python -m experiments.query_head_discovery --device cuda --output runs/algorithm1.json
 python -m experiments.gemma_recall validate --site upstream --device cuda --output-dir runs/early-validation
 python -m experiments.gemma_transfer --device cuda --output-dir runs/transfer-confirmation
 python -m experiments.gemma_single_head --device cuda --output-dir runs/single-head-confirmation

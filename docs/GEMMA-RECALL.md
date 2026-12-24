@@ -169,7 +169,7 @@ An 8-subset causal ablation on both the recorded 64-prompt override (`rec64`, 32
   - Scaling `only_28_6` sits *after* L25–28 right before global full-attention layer 29: virtually zero prior injection (`+0.002` total prior) and strong global-attention readout (`L29 +0.098`, `L34 +0.186`; `ΔAttn diff = +0.181`, net total **`+0.148`**).
   - Combining all three (`all_three`) halves the MLP prior burst (`+0.542 → +0.282`) and doubles the global attention margin (`+0.165 → +0.322`, with L29 Attn contributing `+0.179` fake and `+0.000` prior), winning both datasets outright (`rec64` **18/32**, `fresh192` **67/96**, prior picks `6→5`).
 
-For a self-contained narrative summary of the full study, see [GEMMA-QUERY-HEADS-REPORT.md](GEMMA-QUERY-HEADS-REPORT.md).
+For a self-contained narrative summary of the full study—including the 5-language cross-lingual norm/cosine proof, the SVD low-rank causal sweep of `W_O^(23, 0)`, and blind architecture-agnostic head discovery via [query_head_discovery.py](../experiments/query_head_discovery.py)—see [GEMMA-QUERY-HEADS-REPORT.md](GEMMA-QUERY-HEADS-REPORT.md).
 
 ## Run locally
 
