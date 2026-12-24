@@ -44,6 +44,10 @@ python -m experiments.hand_model complete "123456789+987654321="
 
 The [larger byte transformer](docs/HAND-TRANSFORMER.md#version-5-experiment) uses formulas to write its weights. It adds numbers up to 120 digits long. On the same 48 **practice** chunks of enwik8, v5b reduced the cost from 2.728 to **2.446 bits per byte** while shrinking from 76.8M to 39.9M parameters. Version 3 scored 2.92 on a separate validation range. The final 5 MB remains closed.
 
+## Edit an open-weight language model
+
+The [Gemma 4 E2B experiment](docs/GEMMA-RECALL.md) scales a few attention output columns in memory with no additional training, restores the exact original bits and verifies the text model's hash. Boosting three upstream query-writing heads `(23, 0)`, `(23, 6)` and `(28, 6)` by 1.5 (0.0255% of text parameters) raised Thai/English locker-swap accuracy from **389 to 426 of 512 pairs** (+7.23 pp) on validation, then transferred with zero tuning to a locked [out-of-template city-retrieval confirmation](experiments/gemma_transfer.py) across JSON, natural prose and an unseen language (Japanese): **319 to 340 of 384 pairs** (+5.47 pp, 21 fixes / 0 regressions; neighbor fell to 309, removal to 62) with ≤ 0.0015 nats/token change past 512 tokens across 24 long passages.
+
 ## Quickstart
 
 Use Python 3.10+ with Bash or Zsh. The test suite runs offline after installation.
