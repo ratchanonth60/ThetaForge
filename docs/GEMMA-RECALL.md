@@ -128,6 +128,49 @@ Declared before running [gemma_transfer.py](../experiments/gemma_transfer.py) wi
 - **Free generation (32 max tokens, 192 prompts / 96 pairs):** `original` 155/192 (`both` 70/96, 11 missing cities), `patch` **165/192** (`both` **75/96**, +5.21 pp, CI +0.00 to +10.42, 6 fixes / 1 regression, 7 missing; prose pairs 31→36/48, unseen `ja` pairs 24→27/32), `neighbor` 148/192 (`both` 66/96, −4.17 pp, 0 fixes / 4 regressions).
 - **Long-context regression (24 passages, 19,378 tokens) and repetition:** Overall NLL deltas were `en` −0.00002, `th` +0.00043, `ja` −0.00072 nats/token. Past the 512-token sliding window (`pos >= 512`), NLL deltas were `en` +0.00148, `th` +0.00061, `ja` +0.00012 nats/token — all more than 10× inside the 0.02 threshold. Mean 4-gram repetition across twelve 64-token continuations stayed essentially unchanged (`0.0246` → `0.0273`).
 
+## Single-head `(23, 0)` confirmation protocol
+
+Declared before running [gemma_single_head.py](../experiments/gemma_single_head.py). Following the open-dev ablation showing that a single sliding-attention head `(23, 0)` (393,216 parameters, **0.0085%** of the text model — 1 of 280 heads) accounted for the dev gain, this suite compares five strictly frozen arms with no tuning: `original`, `single` (`(23, 0) × 1.5`), `upstream` (`(23, 0), (23, 6), (28, 6) × 1.5`), `neighbor` (`(23, 1) × 1.5`) and `remove_single` (`(23, 0) × 0`).
+
+- **5-language disjoint color transfer (seed `2026122405`):** 16 single-token colors (`red`..`black`) across `en`, `th`, `ja` plus two newly unseen languages (`ko`, `es`), alternating YAML and prose formats across `near` (< 512) and `far` (> 512) = **320 prompts (160 swap pairs)**.
+- **State-update stress test (seed `2026122406`):** 16 scenarios × `en`/`th`/`ja` × 2 swaps = **96 prompts (48 pairs)** assigning an initial city and later reassigning the person to a new city (swapping old vs new to test whether the edit tracks the latest update or sticks to the stale mention).
+- **2-hop chained retrieval (seed `2026122407`):** 16 scenarios × `en`/`th`/`ja` × 2 swaps = **96 prompts (48 pairs)** resolving `Person → Project → Color`.
+- **Parametric world knowledge vs counterfactual context override (seed `2026122408`):** 16 no-context world-capital queries (`Paris`..`Beijing`) plus 64 counterfactual atlas overrides (`en`/`th`, 32 pairs) measuring both context faithfulness and real-world prior interference.
+- **Published WikiText-2 validation perplexity:** 32 contiguous 1,024-token blocks (32,736 real Wikipedia tokens from cached `Salesforce/wikitext` `wikitext-2-raw-v1` validation split `@b08601e0`, leaving test closed), measuring NLL overall, `< 512`, and `>= 512`.
+- **Pass criteria for `single` (`(23, 0) × 1.5`):** (1) 95% scenario-bootstrap lower bound on 5-language color `both` > 0 pp and beats `neighbor (23, 1)`; (2) unseen `ko` + `es` `both` >= `original`; (3) state-update `both` >= `original`; (4) parametric capital accuracy >= `original`; (5) WikiText-2 validation NLL increases by <= 0.02 nats/token overall and at `pos >= 512`.
+
+## Single-head `(23, 0)` results and boundaries
+
+Before running the locked suite, an open-dev sweep on seed `2026122401` (`runs/gemma-recall/single_head_dev.json`) showed a smooth monotonic gain curve for head `(23, 0)` from `1.0 → 1.25 → 1.5 → 1.75 → 2.0 → 2.5`: `both` rose `103 → 111 → 114 → 115 → 115 → 117/128` (+10.94 pp, NLL `1.656 → 1.307`) with language NLL within +0.007 nats. Zeroing the negative-attribution heads `(26, 0)` and `(29, 0)` hurt dev `both` (`103 → 99` alone; `114 → 110` alongside `(23, 0) × 1.5`), falsifying the naive suppressor-removal hypothesis.
+
+On the locked suite at fixed `gain = 1.5` (`runs/gemma-recall/before-single-head.sha256`), **`single` (`(23, 0) × 1.5`, 0.0085% of text parameters) passed all seven pre-declared criteria**, while exposing clear task boundaries on 2-hop chaining and counterfactual overrides:
+
+| Arm | 5-lang colors / 160 | EN / TH / JA / KO / ES | Updates / 48 (stale) | 2-hop / 48 | Param / 16 | Override / 32 (prior) | WikiText-2 PPL (far NLL) |
+| --- | ---: | :---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 126 | 29 / 19 / 30 / 29 / 19 | 48 (0) | 31 | 16 | 17 (1) | 7.903 (1.9061) |
+| **Single `(23, 0)`** | **134** | **30 / 21 / 30 / 29 / 24** | **48 (0)** | 30 | 16 | 14 (5) | 7.906 (1.9064) |
+| **Upstream (3 heads)** | **132** | 30 / 21 / 30 / 29 / 22 | 47 (1) | 31 | 16 | **18 (2)** | 7.909 (1.9064) |
+| Neighbor `(23, 1)` | 124 | 29 / 18 / 30 / 29 / 18 | 48 (0) | 30 | 16 | 16 (1) | 7.908 (1.9066) |
+| Remove `(23, 0)` | 56 | 13 / 3 / 22 / 14 / 4 | 48 (0) | 16 | 16 | 6 (0) | 7.930 (1.9098) |
+
+- **5-language 16-color transfer:** `single` gained **+5.00 pp** (95% CI **+1.88 to +8.13**, **8 fixes / 0 regressions**, unseen Spanish 19→24/32, Thai 19→21, English 29→30; `exact` +5.31 pp, 18/1), slightly ahead of 3-head `upstream` (+3.75 pp, CI +1.25 to +6.88, 6/0). `neighbor (23, 1)` fell −1.25 pp (0/2). Zeroing only head `(23, 0)` collapsed recall across all five languages from 126 to **56/160** (−43.75 pp, 0/70).
+- **Published WikiText-2 validation (32,736 tokens):** `single` changed NLL by **+0.00032** overall (PPL 7.903 → 7.906) and **+0.00029** past 512 tokens; `upstream` changed +0.00072 overall and +0.00026 past 512 tokens.
+- **State updates & parametric memory:** `single` preserved **48/48** state updates (0 stale picks, NLL 0.833 → 0.762) and **16/16** parametric capitals (NLL 0.348 → 0.339).
+- **Task boundaries discovered:** (1) On **2-hop chained retrieval**, `(23, 0)` is necessary (`31 → 16` when removed), but scaling it by 1.5 does not improve 2-hop accuracy (`31 → 30`, `upstream` 31). (2) On **counterfactual overrides against strong world-knowledge priors**, `single` regressed on English (`14 → 11/16`, total `17 → 14/32`, real-world prior picks `1 → 5`, CI −21.88 to +3.13), whereas 3-head `upstream` avoided that regression (`18/32`, EN 14/16, TH 4/16, prior picks 2). Head `(23, 0)` alone is the minimal single-head edit for direct 1-hop entity lookup; keeping `(23, 6)` and `(28, 6)` in `upstream` trades a small drop in 1-hop color gain for better stability under counterfactual prior conflict.
+
+### Mechanistic dissection of `(23, 0)` vs `(23, 6)` and `(28, 6)` under prior conflict
+
+An 8-subset causal ablation on both the recorded 64-prompt override (`rec64`, 32 pairs) and a fresh 192-prompt trilingual `near`/`far` override (`fresh192`, 96 pairs, seed `2026122409`), combined with attention-pattern anatomy and layer-by-layer direct logit attribution (`Attn` vs `MLP`, layers 23–34) on English overrides (`runs/gemma-recall/dissect_override.py`, `runs/gemma-recall/override_dla.json`), explains the divergence:
+
+- **Attention anatomy:** `(23, 0)` places **62.2% (`near`) to 69.6% (`far`)** of its last-token attention directly on the queried country name (`q_country`), versus **12.7–20.9%** for `(23, 6)` and **6.9–11.8%** for `(28, 6)` (which sit largely on BOS and framing tokens).
+- **Direct logit attribution (`logit(fake) − logit(true_prior)`):**
+  - Scaling `only_23_0` amplifies parametric factual-recall MLPs across layers 25–29 (`L25 +0.111`, `L26 +0.072`, `L27 +0.114`, `L28 +0.173`, `L29 +0.085`; sum **`+0.542` prior logits**, net total diff **`−0.410`**), raising prior picks on both sets (`1→5` on `rec64`, `6→8` on `fresh192`).
+  - Scaling `only_23_6` dampens L27–28 parametric MLP priors (`−0.170` prior logits, net total diff **`+0.154`**), cutting `fresh192` prior picks (`6→4`).
+  - Scaling `only_28_6` sits *after* L25–28 right before global full-attention layer 29: virtually zero prior injection (`+0.002` total prior) and strong global-attention readout (`L29 +0.098`, `L34 +0.186`; `ΔAttn diff = +0.181`, net total **`+0.148`**).
+  - Combining all three (`all_three`) halves the MLP prior burst (`+0.542 → +0.282`) and doubles the global attention margin (`+0.165 → +0.322`, with L29 Attn contributing `+0.179` fake and `+0.000` prior), winning both datasets outright (`rec64` **18/32**, `fresh192` **67/96**, prior picks `6→5`).
+
+For a self-contained narrative summary of the full study, see [GEMMA-QUERY-HEADS-REPORT.md](GEMMA-QUERY-HEADS-REPORT.md).
+
 ## Run locally
 
 From a checkout with the project dependencies, use Transformers 5.27.1 and PyTorch 2.16.0 for the recorded environment. Cache the pinned snapshot's `model.safetensors`, `config.json`, `tokenizer.json` and `tokenizer_config.json` in the Hugging Face cache first. The runner works offline. Each command requires a new output directory. Use `--device cpu` when CUDA is unavailable.
@@ -139,6 +182,7 @@ python -m experiments.gemma_recall validate --device cuda --output-dir runs/reca
 python -m experiments.gemma_recall pilot --site upstream --device cuda --output-dir runs/early-pilot
 python -m experiments.gemma_recall validate --site upstream --device cuda --output-dir runs/early-validation
 python -m experiments.gemma_transfer --device cuda --output-dir runs/transfer-confirmation
+python -m experiments.gemma_single_head --device cuda --output-dir runs/single-head-confirmation
 python -m unittest discover -s tests -p 'test_gemma*.py'
 ```
 
