@@ -22,6 +22,11 @@ def layer_scalar(layer):
     return float(scalar.item()) if scalar is not None else 1.0
 
 
+def has_sandwich_post_norms(layer):
+    """True for Gemma 2/3/4 where post_attention_layernorm normalizes attn output (not pre-MLP residual)."""
+    return hasattr(layer, "post_feedforward_layernorm")
+
+
 def inv_rms(x, norm):
     eps = getattr(norm, "variance_epsilon", getattr(norm, "eps", 1e-6))
     return (x.float().square().mean(-1, keepdim=True) + eps).rsqrt()
@@ -47,38 +52,56 @@ def head_dim_of(attn, n_heads):
 
 @contextmanager
 def scale_heads(model, heads, gain=1.5):
-    """Reversibly scale concatenated head output columns in o_proj.weight with bit-exact rollback."""
+    """Reversibly scale concatenated head output columns in o_proj.weight with bit-exact rollback.
+
+    Re-indexes o_proj.weight on exit so rollback remains exact even if a streaming hook moves layers
+    between CPU and CUDA (which reallocates parameter tensors and invalidates prior slice views).
+    """
     text = get_text_backbone(model)
     n_heads = text.config.num_attention_heads
     if not heads or len(set(heads)) != len(heads) or not math.isfinite(gain) or gain < 0:
         raise ValueError("Expected distinct heads and a finite, nonnegative gain")
-    blocks = []
+    originals = []
+    touched = 0
     for layer_idx, head_idx in heads:
         if not (0 <= layer_idx < len(text.layers) and 0 <= head_idx < n_heads):
             raise ValueError(f"Head {(layer_idx, head_idx)} outside model bounds")
         attn = text.layers[layer_idx].self_attn
         width = head_dim_of(attn, n_heads)
-        weight = attn.o_proj.weight
-        blocks.append(weight[:, head_idx * width:(head_idx + 1) * width])
-    originals = [b.clone() for b in blocks]
+        block = attn.o_proj.weight[:, head_idx * width:(head_idx + 1) * width]
+        originals.append(block.detach().cpu().clone())
+        touched += block.numel()
     try:
-        for b in blocks:
-            b.mul_(gain)
-        yield dict(heads=[list(h) for h in heads], gain=gain, touched=sum(b.numel() for b in blocks))
+        for layer_idx, head_idx in heads:
+            attn = text.layers[layer_idx].self_attn
+            width = head_dim_of(attn, n_heads)
+            block = attn.o_proj.weight[:, head_idx * width:(head_idx + 1) * width]
+            block.mul_(gain)
+        yield dict(heads=[list(h) for h in heads], gain=gain, touched=touched)
     finally:
-        for b, old in zip(blocks, originals):
-            b.copy_(old)
-        if not all(torch.equal(b.view(torch.uint8), old.view(torch.uint8)) for b, old in zip(blocks, originals)):
-            raise RuntimeError("Failed bit-exact rollback of scaled heads")
+        for (layer_idx, head_idx), old in zip(heads, originals):
+            attn = text.layers[layer_idx].self_attn
+            width = head_dim_of(attn, n_heads)
+            block = attn.o_proj.weight[:, head_idx * width:(head_idx + 1) * width]
+            block.copy_(old.to(block.device))
+            if not torch.equal(block.detach().cpu().view(torch.uint8), old.view(torch.uint8)):
+                raise RuntimeError("Failed bit-exact rollback of scaled heads")
 
 
-def _single_token_id(tokenizer, word):
+def _try_single_token_id(tokenizer, word):
     s = tokenizer.encode(" " + word, add_special_tokens=False)
     if len(s) == 1:
         return s[0]
     b = tokenizer.encode(word, add_special_tokens=False)
     if len(b) == 1:
         return b[0]
+    return None
+
+
+def _single_token_id(tokenizer, word):
+    tid = _try_single_token_id(tokenizer, word)
+    if tid is not None:
+        return tid
     raise ValueError(f"Target word {word!r} is not a single token")
 
 
@@ -187,7 +210,7 @@ def trace_query_writers(model, tokenizer, calib_pairs, readers, *, top_candidate
     batch_idx = torch.arange(2, device=device)
 
     def on_output(layer):
-        ln = getattr(layer, "post_attention_layernorm", None)
+        ln = layer.post_attention_layernorm if has_sandwich_post_norms(layer) else None
 
         def hook(module, args, value):
             bsz = args[0].shape[0]
@@ -310,6 +333,21 @@ def classify_candidates(model, tokenizer, candidates, override_rows, *, gain=1.5
     n_layers = len(text.layers)
     scales = [layer_scalar(layer) for layer in text.layers]
 
+    # Keep override rows whose answer and true_prior are single tokens in this tokenizer (or fall back to first token).
+    valid_overrides = [
+        r for r in override_rows
+        if _try_single_token_id(tokenizer, r["answer"]) is not None
+        and _try_single_token_id(tokenizer, r["true_prior"]) is not None
+    ]
+    if not valid_overrides:
+        valid_overrides = list(override_rows)
+
+    def _target_id(word):
+        tid = _try_single_token_id(tokenizer, word)
+        if tid is not None:
+            return tid
+        return tokenizer.encode(" " + word, add_special_tokens=False)[0]
+
     # 3a. Measure last-token attention onto the queried entity in the question tail.
     cand_layers = sorted({c["layer"] for c in candidates})
     entity_attn = {(c["layer"], c["head"]): [] for c in candidates}
@@ -322,7 +360,7 @@ def classify_candidates(model, tokenizer, candidates, override_rows, *, gain=1.5
 
     hooks = [text.layers[l].self_attn.register_forward_hook(make_attn_hook(l)) for l in cand_layers]
     try:
-        for row in override_rows:
+        for row in valid_overrides:
             ids = tokenizer(row["prompt"], return_tensors="pt").input_ids.to(device)
             seq = ids[0].tolist()
             cap_attn.clear()
@@ -355,8 +393,12 @@ def classify_candidates(model, tokenizer, candidates, override_rows, *, gain=1.5
         hooks_arm.append(final_norm.register_forward_pre_hook(pre_norm))
         for l_idx in track_layers:
             layer = text.layers[l_idx]
-            a_mod = getattr(layer, "post_attention_layernorm", None) or layer.self_attn
-            m_mod = getattr(layer, "post_feedforward_layernorm", None) or layer.mlp
+            if has_sandwich_post_norms(layer):
+                a_mod = layer.post_attention_layernorm
+                m_mod = layer.post_feedforward_layernorm
+            else:
+                a_mod = layer.self_attn
+                m_mod = layer.mlp
 
             def mk_a(li):
                 def hk(m, a, o):
@@ -376,14 +418,14 @@ def classify_candidates(model, tokenizer, candidates, override_rows, *, gain=1.5
         attn_diff_list, mlp_prior_list, lp_margin_list = [], [], []
         try:
             with ctx:
-                for row in override_rows:
+                for row in valid_overrides:
                     buf_attn.clear()
                     buf_mlp.clear()
                     ids = tokenizer(row["prompt"], return_tensors="pt").input_ids.to(device)
                     logits = model(input_ids=ids, use_cache=False, logits_to_keep=1).logits[0, -1].float()
                     lp = torch.log_softmax(logits, dim=-1)
-                    f_id = _single_token_id(tokenizer, row["answer"])
-                    p_id = _single_token_id(tokenizer, row["true_prior"])
+                    f_id = _target_id(row["answer"])
+                    p_id = _target_id(row["true_prior"])
                     lp_margin_list.append(float((lp[f_id] - lp[p_id]).item()))
 
                     nw = final_norm.weight.float() * fin_inv["val"]

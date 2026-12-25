@@ -59,13 +59,15 @@ class _DummyLayer(nn.Module):
         super().__init__()
         self.input_layernorm = _DummyRMSNorm(hidden)
         self.self_attn = _DummyAttention(hidden, n_heads, n_kv_heads)
+        # Qwen2/Llama-style pre-MLP norm named post_attention_layernorm (NOT sandwich post-attn norm).
+        self.post_attention_layernorm = _DummyRMSNorm(hidden)
         self.mlp = nn.Sequential(nn.Linear(hidden, hidden, bias=False), nn.ReLU(), nn.Linear(hidden, hidden, bias=False))
 
     def forward(self, x, position_embeddings=None):
         h = self.input_layernorm(x)
         attn_out, _ = self.self_attn(hidden_states=h, position_embeddings=position_embeddings)
         x = x + attn_out
-        x = x + self.mlp(x)
+        x = x + self.mlp(self.post_attention_layernorm(x))
         return x
 
 
@@ -126,6 +128,9 @@ class QueryHeadDiscoveryTest(unittest.TestCase):
         before = {k: v.clone() for k, v in model.state_dict().items()}
         with scale_heads(model, [(1, 2)], 1.5) as info:
             self.assertEqual(info["touched"], 16 * 4)
+            # Simulate a layer-streaming hook reallocating o_proj.weight.data during forward.
+            attn = model.model.layers[1].self_attn
+            attn.o_proj.weight.data = attn.o_proj.weight.data.clone()
         for k, v in model.state_dict().items():
             self.assertTrue(torch.equal(v, before[k]))
 

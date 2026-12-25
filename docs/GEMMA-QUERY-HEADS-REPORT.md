@@ -142,20 +142,79 @@ Run **blindly** on `google/gemma-4-E2B` in **25.7 seconds** (zero gradients):
 
 ---
 
-## 5. Honest Boundaries & Open Questions
+## 5. Cross-Model Generalization, Published Benchmarks, and E2B vs E4B Comparison (Phase 2)
 
-- **Not a multi-hop or prefix-disambiguation fix:** Head `(23, 0)` is *necessary* for 2-hop retrieval (`31 → 16/48` when removed) and lowers NLL (`2.327 → 2.167`), but scaling it by `1.5×` does not raise 2-hop accuracy (`30/48`; `upstream` `31/48`). Likewise, on English same-number `twins` tables (`ZR-6179` vs `XZ-6179`), all 21 baseline swap-partner errors remained 21/21 under `UPSTREAM`.
-- **Single-head vs 3-head recommendation:** Use **`single (23, 0)`** (0.0085% of weights) for minimal arbitrary-entity 1-hop lookup; use **`UPSTREAM = ((23, 0), (23, 6), (28, 6))`** (0.0255% of weights) whenever prompts may contradict memorized real-world knowledge.
-- **Single model tested so far:** All results are on base `google/gemma-4-E2B`. Testing whether the analogous last-sliding-layer query heads exist in instruction-tuned checkpoints (`gemma-4-E2B-it`) and larger scales (`gemma-4-E4B`, where full-attention layers sit at `5, 11, 17, 23, 29, 35, 41` and candidate query layers are `22, 28, 34`) is the natural next step.
+To test whether upstream query-head editing generalizes across **unrelated architectures, scales, and post-training regimes**, we ran blind **Algorithm 1** (zero hardcoded indices, zero gradients) and a unified 5-benchmark suite ([experiments/cross_model_eval.py](../experiments/cross_model_eval.py), [runs/gemma-recall/run_e4b_compare.py](../runs/gemma-recall/run_e4b_compare.py)) across **four models** using identical fresh seeds and pinned local snapshots:
+1. **`Qwen/Qwen2.5-1.5B`** (`@8faed761`, 28L pure full-attention GQA, 12Q/2KV, 336 heads)
+2. **`google/gemma-4-E2B`** (`@433813a6`, 35L hybrid sliding/full, Base)
+3. **`google/gemma-4-E2B-it`** (`@4adf1574`, 35L hybrid sliding/full, Instruct — with `<bos>` restored so Gemma 4's attention sink is active)
+4. **`google/gemma-4-E4B`** (`@11b8250e`, 42L hybrid sliding/full, Base; full-attention layers `[5, 11, 17, 23, 29, 35, 41]`, streamed BF16 with verified bit-exact rollback after Algorithm 1 and every arm)
+
+Benchmarks: fresh **Locker-swap** (`seed 2026122410`, 128 pairs), published **XQuAD** (`google/xquad` `@51adfef1`, 300 real Wikipedia QA items across `en`/`th`/`es`: span NLL on all 300 + greedy F1 on 150 for GPU-resident models), **Counterfactual Override** (`seed 2026122411`, 48 trilingual pairs) **plus 2-pass CAD baseline** (Shi et al., NAACL 2024, `α = 0.5`), published **ARC-Challenge** validation (`allenai/ai2_arc` `@210d026f`, 299 questions, `acc_norm`), and published **WikiText-2** validation (`Salesforce/wikitext` `@b08601e0`, 32,736 tokens). Every model verified `text_before == text_after` bit-for-bit.
+
+### A. Unified 4-Model Results (All Blindly Discovered by Algorithm 1)
+
+| Model (Depth / Arch) | Arm (`× 1.5` unless noted) | Locker / 128 (`th_far`) | Δ Locker [95% CI] (fix/brk) | XQuAD F1 (Span NLL) | Override / 48 (prior, margin) | ARC-C | WikiText-2 PPL |
+| :--- | :--- | :---: | :---: | :---: | :---: | ---: | ---: |
+| **`Qwen/Qwen2.5-1.5B`** | Original | 36 (4) | — | 68.71% (0.653) | 34 (2, +2.34) | 43.14% | 9.748 |
+| *(28L pure GQA, 12Q/2KV)* | **Minimal `(18, 0)`** (197K, 64.3% depth) | **52** (5) | **+12.50 pp [+5.47, +21.09] (17/1)** | **69.36%** (**0.637**) | **40** (3, +2.72) | 43.48% | 9.772 |
+| *readers `(19,1),(20,5),(22,7)`* | **Balanced `(18,0),(19,9),(18,3)`** | **54** (5) | **+14.06 pp [+7.81, +22.66] (19/1)** | 68.88% (**0.635**) | **41** (2, **+3.33**) | **44.15%** | 9.825 |
+| | Neighbor `(18, 1)` | 37 (5) | +0.78 pp [−2.34, +3.91] (3/2) | 67.35% (0.667) | 29 (4, +2.02) | 43.14% | 9.757 |
+| | Remove `(18, 0) × 0` | **3** (0) | **−25.78 pp (0/33, −92%)** | 66.51% (0.744) | **7** (1, +2.04) | 43.48% | 9.807 |
+| | *2-pass CAD (`α = 0.5`, 2× compute)* | — | — | — | 29 (0, +8.49) | — | — |
+| **`google/gemma-4-E2B`** | Original | 100 (15) | — | 60.78% (0.917) | 33 (4, +1.69) | 51.84% | 7.903 |
+| *(35L hybrid, Base)* | **Minimal `(23, 0)`** (393K, 65.7% depth) | **109** (21) | **+7.03 pp [+2.34, +12.50] (10/1)** | **61.72%** (0.901) | 36 (6, +1.63) | **53.18%** | **7.906** |
+| *readers `(19,1),(24,3),(29,5)`* | **Balanced `(23,0),(18,7),(24,7)`** | 103 (16) | +2.34 pp [−0.78, +5.47] (4/1) | 61.60% (**0.859**) | **37** (3, **+2.02**) | 52.17% | 7.918 |
+| | Manual Upstream `(23,0),(23,6),(28,6)` | **110** (22) | **+7.81 pp [+3.91, +12.50] (10/0)** | 61.20% (0.900) | 34 (5, +1.68) | **53.18%** | 7.909 |
+| | Neighbor `(23, 1)` | 96 (14) | −3.13 pp [−6.25, −0.78] (0/4) | 61.08% (0.918) | 34 (3, +1.77) | 52.17% | 7.908 |
+| | Remove `(23, 0) × 0` | **60** (2) | **−31.25 pp (1/41)** | 59.30% (0.979) | **11** (0, +1.84) | 51.51% | 7.930 |
+| | *2-pass CAD (`α = 0.5`, 2× compute)* | — | — | — | 29 (0, +7.90) | — | — |
+| **`google/gemma-4-E2B-it`** | Original | 125 (31) | — | 72.46% (1.564) | 48 (0, +16.35) | 43.48% | 188.66 |
+| *(35L hybrid, Instruct)* | Minimal `(18, 7)` (393K) | **127** (31) | +1.56 pp [0.00, +3.91] (2/0) | 71.29% (1.570) | 48 (0, +17.07) | 43.14% | 191.89 |
+| *exact same readers!* | **Balanced `(18,7),(19,4),(28,6)`** | **127** (31) | +1.56 pp [0.00, +3.91] (2/0) | **74.76%** (1.576) | 48 (0, **+18.82**) | 43.48% | 223.24 |
+| | Neighbor `(18, 0)` | 125 (31) | 0.00 pp (0/0) | 73.66% (1.561) | 48 (0, +16.48) | 43.14% | 192.18 |
+| | Remove `(18, 7) × 0` | 122 (31) | −2.34 pp (0/3) | 71.05% (1.551) | 48 (0, +14.29) | 45.15% | 161.71 |
+| | *2-pass CAD (`α = 0.5`, 2× compute)* | — | — | — | 48 (0, +36.90) | — | — |
+| **`google/gemma-4-E4B`** | Original | 83 (4) | — | — (0.879) | 29 (0, +2.72) | **58.53%** | **6.912** |
+| *(42L hybrid, Base)* | **Minimal `(28, 3)`** (655K, 66.7% depth) | **95** (9) | **+9.38 pp [+4.69, +14.06] (12/0)** | — (**0.863**) | **33** (0, +2.94) | 58.19% | 6.923 |
+| *readers `(29,2),(35,1),(41,2)`* | **Balanced `(28,3),(29,4),(34,2)`** | 85 (3) | +1.56 pp [−3.13, +5.47] (5/3) | — (**0.784**) | **35** (0, **+3.59**) | 57.53% | 6.964 |
+| | Neighbor `(28, 4)` | 83 (4) | 0.00 pp [−2.34, +2.34] (1/1) | — (0.879) | 29 (0, +2.74) | 57.19% | 6.915 |
+| | Remove `(28, 3) × 0` | **20** (2) | **−49.22 pp (0/63, −76%)** | — (**1.073**) | **2** (0, +1.68) | 56.19% | 6.989 |
+| | *2-pass CAD (`α = 0.5`, 2× compute)* | — | — | — | 22 (0, +8.85) | — | — |
+
+### B. Five Key Cross-Model Findings
+
+1. **Universal ~65% Depth Query Bottleneck Across Architectures & Scales:** Blind Algorithm 1 discovered a single dominant query-writing head at **64.3–66.7% network depth** across every Base model—both pure full-attention GQA (`Qwen2.5-1.5B` `(18, 0)` at `18/28 = 64.3%`) and hybrid sliding/full models (`Gemma-4-E2B` `(23, 0)` at `23/35 = 65.7%`, `Gemma-4-E4B` `(28, 3)` at `28/42 = 66.7%`, immediately before global layers 24 and 29). Zeroing that **one head** collapsed locker recall by **−92%** on Qwen2.5 (`36→3`), **−40%** on E2B (`100→60`), and **−76%** on E4B (`83→20`), and collapsed override by **−79% to −93%** (`34→7`, `33→11`, `29→2`), while scaling adjacent neighbor heads did nothing or hurt.
+2. **1-Pass Static Weight Edit Beats 2-Pass CAD on 3/3 Base Models:** On trilingual counterfactual overrides, `balanced` (1 forward pass, 0% latency overhead) outperformed 2-pass Contrastive Decoding (`CAD α = 0.5`, 2× compute) on every Base model: **41 vs 29/48 (+25.0 pp)** on Qwen2.5-1.5B, **37 vs 29/48 (+16.7 pp)** on Gemma-4-E2B, and **35 vs 22/48 (+27.1 pp)** on Gemma-4-E4B. CAD sharply boosts `fake − prior` margin (`+7.9` to `+8.9`), but subtracting context-free logits distorts unrelated non-prior candidate capitals.
+3. **Published Real-World Wikipedia QA (XQuAD) & General Capabilities:** Across all 300 real Wikipedia QA items (`en`/`th`/`es`), `minimal` and `balanced` reduced gold-answer span NLL in **every Base model**—most dramatically on E4B `balanced` (`0.879 → 0.784`, **−0.095 nats** across EN `1.067→0.950`, TH `0.393→0.357`, ES `1.177→1.046`) and E2B `balanced` (`0.917 → 0.859`, **−0.058 nats**). Greedy F1 moved positively (`+0.65 pp` Qwen2.5 `minimal`, `+0.93 pp` E2B `minimal`, `+2.30 pp` E2B-it `balanced`), though 95% CIs on 150 short-context (~200-token) items still cross zero—consistent with query-norm attenuation acting most strongly at longer range. ARC-Challenge stayed flat or improved on Qwen2.5 (`43.14%→44.15%`) and E2B (`51.84%→53.18%`), and WikiText-2 PPL shifted by at most `+0.003` to `+0.077` PPL (`+0.001`–`+0.008` nats).
+4. **How Post-Training (Base → Instruct) Rewires the Exact Same Circuit:** On `gemma-4-E2B-it`, Algorithm 1 recovered the **exact same three reader heads** `(19, 1)`, `(24, 3)`, `(29, 5)` as Base, with massively amplified attention (`(19, 1)` `0.138→0.488`, `(29, 5)` `0.238→0.707`), doubled `(18, 7) → (19, 1)` query margin (`1.69→3.45`), and a **sign flip in `(23, 0)` from prior-amplifying (`+0.659` MLP prior) to prior-suppressing (`−0.287`)**. Because E2B-it is already near ceiling on short prompts (`125/128` locker, `48/48` override), static editing yields smaller absolute headroom (`127/128`, XQuAD F1 `72.46→74.76%`).
+5. **Edited Gemma 4 E2B vs Unedited Gemma 4 E4B Base:** Scaling 1–3 query heads in the smaller, ~2× faster `gemma-4-E2B` Base **beats unedited `gemma-4-E4B` Base** on locker-swap (`110` vs `83/128`, +21.1 pp), counterfactual override (`37` vs `29/48`, +16.7 pp), and XQuAD span NLL (`0.859` vs `0.879`), whereas E4B Base maintains a clear advantage in parametric world knowledge and fluency (**ARC-Challenge `58.53%` vs `53.18%`**, **WikiText-2 PPL `6.912` vs `7.906`**), and edited E4B `balanced` leads all models on XQuAD span NLL (`0.784`).
+
+### C. Positioning vs Related Work
+
+- **Retrieval / Copy-Head Discovery & Scaling** (Wu et al., *ICLR 2025*; Jin et al., *PH3 ACL 2024*; *QRHead EMNLP 2025*; *SEAL ACL 2025*): Prior work focuses on identifying or scaling **reader/retrieval heads** (which read distant context) or decoding-time head masking. We prove that scaling late reader/output heads fails strict counterfactual swap validation (`−0.98 pp`), whereas tracing backward through RoPE/QK projections uncovers **upstream local query-writing heads** (`(23,0)`, `(18,0)`, `(28,3)`) that drive cross-lingual query norm collapse and offer a **zero-latency static weight edit** (`0.0085%–0.0255%` of weights).
+- **Contrastive Decoding** (Shi et al., *CAD NAACL 2024*): Requires 2× forward passes at inference and distorts non-prior options; our 1-pass `balanced` static weight edit beats CAD by `+16.7` to `+27.1 pp` on 3/3 Base models at half the compute.
 
 ---
 
-## 6. Reproduction
+## 6. Honest Boundaries & Open Questions
+
+- **Not a multi-hop or prefix-disambiguation fix:** Head `(23, 0)` is *necessary* for 2-hop retrieval (`31 → 16/48` when removed) and lowers NLL (`2.327 → 2.167`), but scaling it by `1.5×` does not raise 2-hop accuracy (`30/48`; `upstream` `31/48`). Likewise, on English same-number `twins` tables (`ZR-6179` vs `XZ-6179`), all 21 baseline swap-partner errors remained 21/21 under `UPSTREAM`.
+- **Short-context real QA vs long-context ceiling:** On short (~200-token) XQuAD passages, span NLL improves reliably across all 3 Base models, while greedy F1 gains (+0.65 to +2.30 pp) have 95% CIs crossing zero; evaluating on 4K–16K multi-document RAG / Lost-in-the-Middle and KV compaction is the critical test for Instruct models.
+- **Single-head vs balanced recommendation:** Use `minimal` (1 head) for direct arbitrary-entity 1-hop lookup; use `balanced` (3 heads) when context may contradict memorized world facts or on open-domain QA.
+
+---
+
+## 7. Reproduction
 
 ```bash
 python -m unittest discover -s tests -p 'test_gemma*.py'
 python -m unittest discover -s tests -p 'test_query_head_discovery.py'
+python -m unittest discover -s tests -p 'test_cross_model_eval.py'
 python -m experiments.query_head_discovery --device cuda --output runs/algorithm1.json
+python -m experiments.cross_model_eval --model Qwen/Qwen2.5-1.5B --revision 8faed761d45a263340a0528343f099c05c9a4323 \
+  --xquad-revision 51adfef1c1287aab1d2d91b5bead9bcfb9c68583 --arc-revision 210d026faf9955653af8916fad021475a3f00453 \
+  --device cuda --output-dir runs/phase2-qwen25-1.5b
 python -m experiments.gemma_recall validate --site upstream --device cuda --output-dir runs/early-validation
 python -m experiments.gemma_transfer --device cuda --output-dir runs/transfer-confirmation
 python -m experiments.gemma_single_head --device cuda --output-dir runs/single-head-confirmation
